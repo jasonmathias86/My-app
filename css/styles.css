@@ -432,13 +432,27 @@ a:hover {
    Small screens
    ========================================================= */
 
+/* Narrow screens: keep the logo and theme switch on the top row
+   and move the nav links to their own row, so the switch is never
+   pushed off-screen. */
 @media (max-width: 560px) {
   .header-inner {
-    gap: 12px;
+    flex-wrap: wrap;
+    height: auto;
+    gap: 4px 12px;
+    padding-top: 10px;
+    padding-bottom: 8px;
+  }
+
+  .theme-toggle {
+    margin-left: auto;
   }
 
   .nav {
-    gap: 12px;
+    order: 3;
+    width: 100%;
+    margin-left: 0;
+    gap: 20px;
     font-size: 0.9rem;
   }
 
