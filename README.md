@@ -23,6 +23,13 @@ python3 -m http.server 8000   # then visit http://localhost:8000
 - **No flash**: a tiny inline script in `<head>` sets the theme before the page
   paints.
 
+## Fonts
+
+Headings use **Merriweather** (serif) and body text uses **Inter**, both loaded
+from Google Fonts in `index.html`. They're set as `--font-heading` and
+`--font-body` in `css/styles.css`; if the fonts can't load, the page falls back
+to Georgia and the system font.
+
 ## Palette and contrast (WCAG 2.1)
 
 | Token | Light | Dark |
