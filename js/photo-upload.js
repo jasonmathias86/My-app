@@ -30,10 +30,12 @@
   var removeBtn = form.querySelector('.photo-remove');
   var status = form.querySelector('.photo-status');
   var note = form.querySelector('.form-note');
+  var submitBtn = form.querySelector('button[type="submit"]');
 
   var convertedFile = null;  // the converted File, ready to upload
   var conversion = null;     // Promise for the conversion in progress, if any
   var previewUrl = null;
+  var submitting = false;    // true while a submit waits on the photo / upload
 
   // ---------- helpers ----------
 
@@ -192,11 +194,23 @@
     input.focus();
   });
 
+  // Resolves once no conversion is running. If the customer picks another
+  // photo while we wait, the conversion changes, so wait for the new one too.
+  function waitForPhoto() {
+    var pending = conversion;
+    return Promise.resolve(pending).then(function () {
+      return conversion !== pending ? waitForPhoto() : null;
+    });
+  }
+
   form.addEventListener('submit', function (event) {
     event.preventDefault();
+    if (submitting) return; // ignore repeat clicks while one submit is pending
+    submitting = true;
+    submitBtn.disabled = true;
+    note.hidden = true;
 
-    // Wait for a conversion still in progress before building the upload.
-    Promise.resolve(conversion).then(function () {
+    waitForPhoto().then(function () {
       var data = new FormData(form);
       // Upload the converted WebP, never the original file.
       if (convertedFile) {
@@ -205,11 +219,17 @@
         data.delete('photo');
       }
 
-      // When there's a booking endpoint, send it here, e.g.:
-      //   fetch('/api/bookings', { method: 'POST', body: data })
+      // When there's a booking endpoint, send it here and return its promise
+      // so the button stays disabled until the upload finishes, e.g.:
+      //   return fetch('/api/bookings', { method: 'POST', body: data })
       // (don't set Content-Type; the browser adds the multipart boundary).
 
       note.hidden = false;
-    });
+    }).then(done, done);
+
+    function done() {
+      submitting = false;
+      submitBtn.disabled = false;
+    }
   });
 })();
