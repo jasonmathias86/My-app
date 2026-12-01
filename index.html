@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My App</title>
+
+  <!--
+    Apply the saved/system theme BEFORE the stylesheet paints,
+    so dark-mode users never see a flash of the light theme.
+  -->
+  <script>
+    (function () {
+      var theme;
+      try { theme = localStorage.getItem('theme'); } catch (e) {}
+      if (theme !== 'light' && theme !== 'dark') {
+        theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+      document.documentElement.setAttribute('data-theme', theme);
+    })();
+  </script>
+
+  <link rel="stylesheet" href="css/styles.css">
+  <script src="js/app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#" class="brand">
+        <span class="brand-mark" aria-hidden="true">M</span>
+        My App
+      </a>
+
+      <nav class="nav" aria-label="Main">
+        <a href="#" aria-current="page">Home</a>
+        <a href="#features">Features</a>
+        <a href="#contact">Contact</a>
+      </nav>
+
+      <button type="button" class="theme-toggle" role="switch" aria-checked="false" aria-label="Dark mode">
+        <span class="theme-toggle-track">
+          <span class="theme-toggle-thumb">
+            <!-- Sun icon (light mode) -->
+            <svg class="icon icon-sun" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"/>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+            </svg>
+            <!-- Moon icon (dark mode) -->
+            <svg class="icon icon-moon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+            </svg>
+          </span>
+        </span>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container">
+        <p class="eyebrow">Welcome</p>
+        <h1>Build something great.</h1>
+        <p class="lead">
+          A clean starter with a light theme, a matching dark theme, and a toggle
+          that remembers your choice.
+        </p>
+        <div class="actions">
+          <a href="#features" class="btn btn-primary">Get started</a>
+          <a href="#contact" class="btn btn-secondary">Contact us</a>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="section">
+      <div class="container">
+        <h2>Features</h2>
+        <div class="grid">
+          <article class="card">
+            <h3>Theme tokens</h3>
+            <p>Every color is a CSS variable, so the whole app switches themes from one place.</p>
+          </article>
+          <article class="card">
+            <h3>Accessible contrast</h3>
+            <p>Text and buttons meet WCAG AA contrast in both light and dark mode.</p>
+          </article>
+          <article class="card">
+            <h3>Remembers you</h3>
+            <p>Your choice is saved. First-time visitors get their system setting.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="contact" class="section section-alt">
+      <div class="container narrow">
+        <h2>Contact</h2>
+        <form class="form" onsubmit="event.preventDefault(); this.querySelector('.form-note').hidden = false;">
+          <label>
+            Name
+            <input type="text" name="name" placeholder="Jane Doe" required>
+          </label>
+          <label>
+            Email
+            <input type="email" name="email" placeholder="jane@example.com" required>
+          </label>
+          <label>
+            Message
+            <textarea name="message" rows="4" placeholder="How can we help?"></textarea>
+          </label>
+          <button type="submit" class="btn btn-primary">Send message</button>
+          <p class="form-note" role="status" hidden>Thanks! This is a demo form, so nothing was sent.</p>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>&copy; <span id="year"></span> My App</p>
+    </div>
+  </footer>
+</body>
+</html>
