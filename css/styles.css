@@ -19,19 +19,19 @@
   --color-text:          #0f172a;  /* 17.1:1 on bg  */
   --color-text-muted:    #475569;  /*  7.2:1 on bg  */
 
-  --color-primary:       #2563eb;  /* links / brand: 4.9:1 on bg */
-  --color-primary-hover: #1d4ed8;
-  --color-on-primary:    #ffffff;  /* 5.2:1 on primary */
-  --color-primary-soft:  #dbeafe;  /* subtle tint (eyebrow badge)  */
-  --color-on-primary-soft: #1d4ed8; /* 5.5:1 on primary-soft */
+  --color-primary:       #0f766e;  /* links / brand (teal): 5.2:1 on bg */
+  --color-primary-hover: #115e59;
+  --color-on-primary:    #ffffff;  /* 5.5:1 on primary */
+  --color-primary-soft:  #ccfbf1;  /* subtle tint (eyebrow badge)  */
+  --color-on-primary-soft: #115e59; /* 6.7:1 on primary-soft */
 
-  --color-focus:         #2563eb;
+  --color-focus:         #0f766e;
   --shadow:              0 1px 3px rgb(15 23 42 / 0.08), 0 4px 12px rgb(15 23 42 / 0.06);
 }
 
 /* Dark palette: built from the same slate + blue family as the light theme.
    Backgrounds are a deep blue-slate (not pure black) to reduce eye strain,
-   and the brand blue is lightened so it keeps contrast on dark surfaces. */
+   and the brand teal is lightened so it keeps contrast on dark surfaces. */
 :root[data-theme="dark"] {
   color-scheme: dark;
 
@@ -44,13 +44,13 @@
   --color-text:          #e2e8f0;  /* 15.4:1 on bg */
   --color-text-muted:    #94a3b8;  /*  7.6:1 on bg */
 
-  --color-primary:       #60a5fa;  /* 7.6:1 on bg */
-  --color-primary-hover: #93c5fd;
-  --color-on-primary:    #0b1120;  /* 7.6:1 on primary */
-  --color-primary-soft:  #172b4d;
-  --color-on-primary-soft: #93c5fd; /* 7.8:1 on primary-soft */
+  --color-primary:       #2dd4bf;  /* 10.1:1 on bg */
+  --color-primary-hover: #5eead4;
+  --color-on-primary:    #0b1120;  /* 10.1:1 on primary */
+  --color-primary-soft:  #0f3a3a;
+  --color-on-primary-soft: #5eead4; /* 8.4:1 on primary-soft */
 
-  --color-focus:         #93c5fd;
+  --color-focus:         #5eead4;
   --shadow:              0 1px 3px rgb(0 0 0 / 0.4), 0 4px 12px rgb(0 0 0 / 0.3);
 }
 
@@ -65,12 +65,12 @@
     --color-border-strong: #64748b;
     --color-text:          #e2e8f0;
     --color-text-muted:    #94a3b8;
-    --color-primary:       #60a5fa;
-    --color-primary-hover: #93c5fd;
+    --color-primary:       #2dd4bf;
+    --color-primary-hover: #5eead4;
     --color-on-primary:    #0b1120;
-    --color-primary-soft:  #172b4d;
-    --color-on-primary-soft: #93c5fd;
-    --color-focus:         #93c5fd;
+    --color-primary-soft:  #0f3a3a;
+    --color-on-primary-soft: #5eead4;
+    --color-focus:         #5eead4;
     --shadow:              0 1px 3px rgb(0 0 0 / 0.4), 0 4px 12px rgb(0 0 0 / 0.3);
   }
 }

@@ -31,8 +31,8 @@ python3 -m http.server 8000   # then visit http://localhost:8000
 | `--color-surface` | `#ffffff` | `#151e2f` |
 | `--color-text` | `#0f172a` (17.1:1) | `#e2e8f0` (15.3:1) |
 | `--color-text-muted` | `#475569` (7.2:1) | `#94a3b8` (7.3:1) |
-| `--color-primary` | `#2563eb` (4.9:1) | `#60a5fa` (7.4:1) |
-| `--color-on-primary` | `#ffffff` (5.2:1) | `#0b1120` (7.4:1) |
+| `--color-primary` | `#0f766e` teal (5.2:1) | `#2dd4bf` (10.1:1) |
+| `--color-on-primary` | `#ffffff` (5.5:1) | `#0b1120` (10.1:1) |
 
 Ratios are against the page background (button text against the primary
 color). All text meets WCAG AA (4.5:1); borders and the toggle track meet the
