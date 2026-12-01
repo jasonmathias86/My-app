@@ -325,6 +325,11 @@ a:hover {
   margin-bottom: 24px;
 }
 
+.section-intro {
+  margin: -12px 0 24px;
+  color: var(--color-text-muted);
+}
+
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
