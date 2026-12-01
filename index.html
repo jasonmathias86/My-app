@@ -28,6 +28,7 @@
 
   <link rel="stylesheet" href="css/styles.css">
   <script src="js/app.js" defer></script>
+  <script src="js/photo-upload.js" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -101,7 +102,7 @@
       <div class="container narrow">
         <h2>Book a walk</h2>
         <p class="section-intro">Tell us about your dog and when you need walks, and we'll get back to you.</p>
-        <form class="form" onsubmit="event.preventDefault(); this.querySelector('.form-note').hidden = false;">
+        <form class="form booking-form" enctype="multipart/form-data">
           <label>
             Name
             <input type="text" name="name" placeholder="Your name" required>
@@ -114,6 +115,21 @@
             Dog's name
             <input type="text" name="dog" placeholder="Biscuit">
           </label>
+          <div class="photo-field">
+            <label>
+              <span>Photo of your dog <span class="optional">(optional)</span></span>
+              <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" aria-describedby="photo-help">
+            </label>
+            <p id="photo-help" class="field-help">JPEG, PNG or WebP, up to 20&nbsp;MB. We'll shrink it and remove location data before it's sent.</p>
+            <p class="photo-status" role="status" aria-live="polite"></p>
+            <div class="photo-preview" hidden>
+              <img alt="Preview of your dog's photo" width="96" height="96">
+              <div>
+                <p class="photo-preview-info"></p>
+                <button type="button" class="btn btn-secondary btn-small photo-remove">Remove photo</button>
+              </div>
+            </div>
+          </div>
           <label>
             Message
             <textarea name="message" rows="4" placeholder="Breed, age, and the days and times you need walks"></textarea>
