@@ -448,8 +448,10 @@ a:hover {
   font-size: 0.875rem;
 }
 
+/* Keep the empty live region rendered (display:none can stop screen readers
+   announcing text added later), but take it out of the grid so it adds no gap. */
 .photo-status:empty {
-  display: none;
+  position: absolute;
 }
 
 .photo-status.is-error {

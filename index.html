@@ -102,7 +102,9 @@
       <div class="container narrow">
         <h2>Book a walk</h2>
         <p class="section-intro">Tell us about your dog and when you need walks, and we'll get back to you.</p>
-        <form class="form booking-form" enctype="multipart/form-data">
+        <!-- method="post" and the inline preventDefault keep a native submit from
+             putting the customer's details in the URL if js/photo-upload.js fails. -->
+        <form class="form booking-form" method="post" enctype="multipart/form-data" onsubmit="event.preventDefault();">
           <label>
             Name
             <input type="text" name="name" placeholder="Your name" required>
