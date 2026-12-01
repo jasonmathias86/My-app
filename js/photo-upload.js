@@ -1,0 +1,215 @@
+// Dog photo upload for the booking form
+//
+// When a customer picks a photo, it is converted to WebP in the browser before
+// it is uploaded:
+//   1. decode the image (respecting the phone's rotation/EXIF orientation),
+//   2. scale it down so the longest side is at most MAX_DIMENSION,
+//   3. re-encode it as WebP with <canvas>.
+// Re-encoding also drops all photo metadata (GPS location, camera details), so
+// a customer's home location never leaves their device.
+//
+// Browsers that can't encode WebP from a canvas fall back to JPEG.
+//
+// This runs in the browser only. The server should still check the type and
+// size of anything it receives, because a client can send whatever it likes.
+
+(function () {
+  var MAX_INPUT_BYTES = 20 * 1024 * 1024; // reject originals over 20 MB
+  var MAX_DIMENSION = 1600;               // px, longest side after resizing
+  var WEBP_QUALITY = 0.82;
+  var JPEG_QUALITY = 0.85;
+  var ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
+  var form = document.querySelector('.booking-form');
+  if (!form) return;
+
+  var input = form.querySelector('input[name="photo"]');
+  var preview = form.querySelector('.photo-preview');
+  var previewImg = form.querySelector('.photo-preview img');
+  var previewInfo = form.querySelector('.photo-preview-info');
+  var removeBtn = form.querySelector('.photo-remove');
+  var status = form.querySelector('.photo-status');
+  var note = form.querySelector('.form-note');
+
+  var convertedFile = null;  // the converted File, ready to upload
+  var conversion = null;     // Promise for the conversion in progress, if any
+  var previewUrl = null;
+
+  // ---------- helpers ----------
+
+  function formatBytes(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return Math.round(bytes / 1024) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+
+  function setStatus(message, isError) {
+    status.textContent = message || '';
+    status.classList.toggle('is-error', Boolean(isError));
+  }
+
+  function baseName(filename) {
+    var name = filename.replace(/\.[^.]+$/, '');
+    return name.replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '') || 'dog-photo';
+  }
+
+  // Decode to something drawImage() accepts. Prefer createImageBitmap (fast,
+  // off the main thread in most browsers); fall back to an <img> element.
+  function decodeImage(file) {
+    if (typeof createImageBitmap === 'function') {
+      try {
+        return createImageBitmap(file, { imageOrientation: 'from-image' })
+          .then(function (bitmap) {
+            return {
+              source: bitmap,
+              width: bitmap.width,
+              height: bitmap.height,
+              release: function () { if (bitmap.close) bitmap.close(); }
+            };
+          })
+          .catch(function () { return decodeWithImgElement(file); });
+      } catch (e) {
+        // Older browsers throw synchronously on the options argument.
+      }
+    }
+    return decodeWithImgElement(file);
+  }
+
+  function decodeWithImgElement(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        resolve({
+          source: img,
+          width: img.naturalWidth,
+          height: img.naturalHeight,
+          release: function () { URL.revokeObjectURL(url); }
+        });
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(url);
+        reject(new Error('decode'));
+      };
+      img.src = url;
+    });
+  }
+
+  function canvasToBlob(canvas, type, quality) {
+    return new Promise(function (resolve) {
+      canvas.toBlob(resolve, type, quality);
+    });
+  }
+
+  // Returns a Promise<File> holding the resized WebP (or JPEG fallback).
+  function convertToWebP(file) {
+    return decodeImage(file).then(function (decoded) {
+      var scale = Math.min(1, MAX_DIMENSION / Math.max(decoded.width, decoded.height));
+      var width = Math.max(1, Math.round(decoded.width * scale));
+      var height = Math.max(1, Math.round(decoded.height * scale));
+
+      var canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      var ctx = canvas.getContext('2d');
+      // White background so transparent PNGs don't turn black in the JPEG fallback.
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, width, height);
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(decoded.source, 0, 0, width, height);
+      decoded.release();
+
+      return canvasToBlob(canvas, 'image/webp', WEBP_QUALITY).then(function (blob) {
+        // A browser that can't encode WebP returns a PNG (or null) instead.
+        if (blob && blob.type === 'image/webp') return { blob: blob, ext: 'webp' };
+        return canvasToBlob(canvas, 'image/jpeg', JPEG_QUALITY).then(function (jpeg) {
+          if (!jpeg) throw new Error('encode');
+          return { blob: jpeg, ext: 'jpg' };
+        });
+      });
+    }).then(function (result) {
+      var name = baseName(file.name) + '.' + result.ext;
+      return new File([result.blob], name, { type: result.blob.type, lastModified: Date.now() });
+    });
+  }
+
+  // ---------- UI ----------
+
+  // keepInput: leave the file input's selection alone (used when a new file
+  // was just picked, so the input still shows its name).
+  function clearPhoto(keepInput) {
+    convertedFile = null;
+    conversion = null;
+    if (!keepInput) input.value = '';
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = null;
+    previewImg.removeAttribute('src');
+    preview.hidden = true;
+  }
+
+  function showPreview(original, converted) {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = URL.createObjectURL(converted);
+    previewImg.src = previewUrl;
+    previewInfo.textContent = converted.name + ' · ' + formatBytes(converted.size) +
+      ' (was ' + formatBytes(original.size) + ')';
+    preview.hidden = false;
+  }
+
+  input.addEventListener('change', function () {
+    var file = input.files && input.files[0];
+    clearPhoto(true);
+    setStatus('');
+    if (!file) return;
+
+    if (ACCEPTED_TYPES.indexOf(file.type) === -1) {
+      input.value = '';
+      setStatus('Please choose a JPEG, PNG or WebP photo.', true);
+      return;
+    }
+    if (file.size > MAX_INPUT_BYTES) {
+      input.value = '';
+      setStatus('That photo is over ' + formatBytes(MAX_INPUT_BYTES) + '. Please choose a smaller one.', true);
+      return;
+    }
+
+    setStatus('Preparing your photo…');
+    var thisConversion = conversion = convertToWebP(file).then(function (converted) {
+      if (conversion !== thisConversion) return; // a newer pick replaced this one
+      convertedFile = converted;
+      showPreview(file, converted);
+      setStatus('');
+    }).catch(function () {
+      if (conversion !== thisConversion) return;
+      clearPhoto();
+      setStatus("We couldn't read that photo. Please try a different one.", true);
+    });
+  });
+
+  removeBtn.addEventListener('click', function () {
+    clearPhoto();
+    setStatus('Photo removed.');
+    input.focus();
+  });
+
+  form.addEventListener('submit', function (event) {
+    event.preventDefault();
+
+    // Wait for a conversion still in progress before building the upload.
+    Promise.resolve(conversion).then(function () {
+      var data = new FormData(form);
+      // Upload the converted WebP, never the original file.
+      if (convertedFile) {
+        data.set('photo', convertedFile, convertedFile.name);
+      } else {
+        data.delete('photo');
+      }
+
+      // When there's a booking endpoint, send it here, e.g.:
+      //   fetch('/api/bookings', { method: 'POST', body: data })
+      // (don't set Content-Type; the browser adds the multipart boundary).
+
+      note.hidden = false;
+    });
+  });
+})();

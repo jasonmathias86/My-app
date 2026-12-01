@@ -26,6 +26,7 @@
   --color-on-primary-soft: #115e59; /* 6.7:1 on primary-soft */
 
   --color-focus:         #0f766e;
+  --color-error:         #b91c1c;  /* 6.2:1 on bg */
   --shadow:              0 1px 3px rgb(15 23 42 / 0.08), 0 4px 12px rgb(15 23 42 / 0.06);
 
   /* Typography (same in both themes) */
@@ -55,6 +56,7 @@
   --color-on-primary-soft: #5eead4; /* 8.4:1 on primary-soft */
 
   --color-focus:         #5eead4;
+  --color-error:         #fca5a5;  /* 9.6:1 on bg */
   --shadow:              0 1px 3px rgb(0 0 0 / 0.4), 0 4px 12px rgb(0 0 0 / 0.3);
 }
 
@@ -75,6 +77,7 @@
     --color-primary-soft:  #0f3a3a;
     --color-on-primary-soft: #5eead4;
     --color-focus:         #5eead4;
+    --color-error:         #fca5a5;
     --shadow:              0 1px 3px rgb(0 0 0 / 0.4), 0 4px 12px rgb(0 0 0 / 0.3);
   }
 }
@@ -423,6 +426,85 @@ a:hover {
 .form-note {
   margin: 0;
   color: var(--color-text-muted);
+}
+
+/* Dog photo upload */
+
+.photo-field {
+  display: grid;
+  gap: 6px;
+}
+
+.optional,
+.field-help {
+  color: var(--color-text-muted);
+  font-weight: 400;
+}
+
+.field-help,
+.photo-status,
+.photo-preview-info {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.photo-status:empty {
+  display: none;
+}
+
+.photo-status.is-error {
+  color: var(--color-error);
+  font-weight: 500;
+}
+
+.form input[type="file"] {
+  padding: 8px;
+  cursor: pointer;
+}
+
+.form input[type="file"]::file-selector-button {
+  margin-right: 12px;
+  padding: 6px 12px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--color-text);
+  background: var(--color-surface-alt);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.photo-preview {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+
+.photo-preview[hidden] {
+  display: none;
+}
+
+.photo-preview img {
+  width: 96px;
+  height: 96px;
+  flex-shrink: 0;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.photo-preview-info {
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.form .btn-small {
+  margin-top: 8px;
+  padding: 6px 12px;
+  font-size: 0.875rem;
 }
 
 /* =========================================================

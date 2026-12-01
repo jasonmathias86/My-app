@@ -44,3 +44,24 @@ to Georgia and the system font.
 Ratios are against the page background (button text against the primary
 color). All text meets WCAG AA (4.5:1); borders and the toggle track meet the
 3:1 UI-component minimum.
+
+## Dog photo upload (WebP)
+
+The booking form has an optional dog photo field (`js/photo-upload.js`). When a
+customer picks a photo, the browser converts it before upload. No libraries or
+build step are needed; it uses `<canvas>`.
+
+1. Accepts JPEG, PNG or WebP up to 20 MB.
+2. Decodes it with the phone's rotation applied (EXIF orientation).
+3. Scales it so the longest side is at most 1600 px.
+4. Re-encodes it as **WebP** (quality 0.82). A browser that can't encode WebP
+   falls back to JPEG.
+
+Re-encoding also strips all metadata, including GPS location. A typical 7 MB
+phone photo comes out at about 200 KB. The converted file replaces the
+original in the form data, so only the WebP is uploaded.
+
+The form is still a demo and sends nothing. To connect it, add the `fetch` call
+marked in the submit handler. The server must still check the type and size of
+uploads, because browser checks can be bypassed. For server-side conversion, use
+[`sharp`](https://sharp.pixelplumbing.com/) in Node.
