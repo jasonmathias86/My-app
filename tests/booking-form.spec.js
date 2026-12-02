@@ -3,11 +3,23 @@
 
 const fs = require('fs');
 const path = require('path');
-const { test, expect, openForm, fillRequired, submit, uploads, PAGE_URL } = require('./helpers');
+const base = require('@playwright/test');
+const {
+  test, expect, openForm, fillRequired, submit, uploads, pickFile, photoResult, makeImage, PAGE_URL,
+} = require('./helpers');
 
 const note = '.form-note';
+const formError = '.form-error';
 const THANKS = 'Thanks! This is a demo form, so nothing was sent.';
 const NOT_SENT = "Sorry, the page didn't finish loading, so your booking wasn't sent. Please reload and try again.";
+
+// The browser blocked the submit: no submit event and nothing built to send.
+// (The note alone can't show this: it's empty until a send finishes.)
+async function expectNoSubmit(page) {
+  expect(await page.evaluate(() => window.__submits)).toBe(0);
+  expect(await uploads(page)).toEqual([]);
+  await expect(page.locator(note)).toHaveText('');
+}
 
 test('an empty email blocks the submit', async ({ page }) => {
   await openForm(page);
@@ -16,8 +28,7 @@ test('an empty email blocks the submit', async ({ page }) => {
 
   const email = page.locator('input[name=email]');
   expect(await email.evaluate((el) => el.validity.valueMissing)).toBe(true);
-  await expect(page.locator(note)).toBeHidden();
-  expect(await uploads(page)).toEqual([]);
+  await expectNoSubmit(page);
 });
 
 test('a malformed email blocks the submit', async ({ page }) => {
@@ -27,7 +38,7 @@ test('a malformed email blocks the submit', async ({ page }) => {
   await page.click('button[type=submit]');
 
   expect(await page.locator('input[name=email]').evaluate((el) => el.validity.typeMismatch)).toBe(true);
-  await expect(page.locator(note)).toBeHidden();
+  await expectNoSubmit(page);
 });
 
 test('an empty name blocks the submit', async ({ page }) => {
@@ -36,7 +47,7 @@ test('an empty name blocks the submit', async ({ page }) => {
   await page.click('button[type=submit]');
 
   expect(await page.locator('input[name=name]').evaluate((el) => el.validity.valueMissing)).toBe(true);
-  await expect(page.locator(note)).toBeHidden();
+  await expectNoSubmit(page);
 });
 
 test('a valid submit shows the thanks note and stays on the page', async ({ page }) => {
@@ -49,36 +60,22 @@ test('a valid submit shows the thanks note and stays on the page', async ({ page
   expect(await uploads(page)).toEqual([null]); // no photo picked
 });
 
+// Puts text in both message areas, as after a send (the error can't be
+// produced for real while sendBooking always succeeds).
+async function showMessages(page) {
+  await page.evaluate(() => {
+    document.querySelector('.form-note').textContent = 'Thanks!';
+    document.querySelector('.form-error').textContent = "We couldn't send your booking.";
+  });
+}
+
+async function expectMessagesCleared(page) {
+  await expect(page.locator(note)).toHaveText('');
+  await expect(page.locator(formError)).toHaveText('');
+}
+
 test('the thanks note hides again when the form is edited', async ({ page }) => {
   await openForm(page);
-  await fillRequired(page);
-  await submit(page);
-  await expect(page.locator(note)).toBeVisible();
-
-  await page.locator('textarea[name=message]').pressSequentially('x');
-  await expect(page.locator(note)).toBeHidden();
-});
-
-test('without the photo script, submit still responds and keeps details out of the URL', async ({ page }) => {
-  await page.route('**/photo-upload.js', (route) => route.abort());
-  await page.goto(PAGE_URL);
-  await fillRequired(page);
-  await page.click('button[type=submit]');
-
-  await expect(page.locator('.form-error')).toHaveText(NOT_SENT);
-  expect(page.url()).toBe(PAGE_URL); // no ?name=…&email=…
-});
-
-test('the thanks note and error message stay in the page for screen readers', async ({ page }) => {
-  // Live regions are announced when their text changes. One that is hidden
-  // (display:none or [hidden]) until it has a message may not be announced.
-  await openForm(page);
-  for (const selector of [note, '.form-error']) {
-    const region = page.locator(selector);
-    await expect(region).toHaveText('');
-    expect(await region.evaluate((el) => el.hidden || getComputedStyle(el).display === 'none')).toBe(false);
-  }
-
   await fillRequired(page);
   await submit(page);
   await expect(page.locator(note)).toHaveText(THANKS);
@@ -87,21 +84,103 @@ test('the thanks note and error message stay in the page for screen readers', as
   await expect(page.locator(note)).toHaveText('');
 });
 
+test('editing the form clears a send error too', async ({ page }) => {
+  await openForm(page);
+  await showMessages(page);
+  await page.locator('textarea[name=message]').pressSequentially('x');
+  await expectMessagesCleared(page);
+});
+
+test('picking a photo clears the messages', async ({ page }) => {
+  await openForm(page);
+  await showMessages(page);
+  await pickFile(page, { name: 'dog.jpg', type: 'image/jpeg', bytes: await makeImage(page, { type: 'image/jpeg' }) });
+  await expectMessagesCleared(page);
+});
+
+test('removing the photo clears the messages', async ({ page }) => {
+  await openForm(page);
+  await pickFile(page, { name: 'dog.jpg', type: 'image/jpeg', bytes: await makeImage(page, { type: 'image/jpeg' }) });
+  expect((await photoResult(page)).ok).toBe(true);
+  await showMessages(page);
+  await page.click('.photo-remove');
+  await expectMessagesCleared(page);
+});
+
+test('a new submit clears an earlier send error', async ({ page }) => {
+  await openForm(page);
+  await fillRequired(page);
+  // Leave the field first: its change event would clear the messages itself.
+  await page.locator('input[name=email]').blur();
+  await showMessages(page);
+  await submit(page);
+  await expect(page.locator(formError)).toHaveText('');
+  await expect(page.locator(note)).toHaveText(THANKS);
+});
+
+test('the live regions stay in the page for screen readers, empty or not', async ({ page }) => {
+  // Live regions are announced when their text changes. One that's hidden
+  // (itself or by an ancestor) or has no role may not be announced.
+  await openForm(page);
+  const inPage = (el) => el.checkVisibility({ visibilityProperty: true }) && !el.closest('[aria-hidden="true"]');
+  for (const [selector, role] of [[note, 'status'], [formError, 'alert'], ['.photo-status', 'status']]) {
+    const region = page.locator(selector);
+    await expect(region).toHaveAttribute('role', role);
+    await expect(region).toHaveText('');
+    expect(await region.evaluate(inPage), `${selector} while empty`).toBe(true);
+    await region.evaluate((el) => { el.textContent = 'A message'; });
+    expect(await region.evaluate(inPage), `${selector} with a message`).toBe(true);
+    await region.evaluate((el) => { el.textContent = ''; });
+    expect(await region.evaluate(inPage), `${selector} cleared again`).toBe(true);
+  }
+});
+
 test('the script marks the form ready once it handles submits', async ({ page }) => {
   await openForm(page);
   await expect(page.locator('form.booking-form')).toHaveAttribute('data-ready', 'true');
 });
 
-test('without the photo script, the customer is told the booking was not sent', async ({ page }) => {
-  // Once sendBooking is connected, the thanks note will say the booking went
-  // through, so the fallback must not reuse it.
+test('without the photo script, submit is cancelled and says the booking wasn\'t sent', async ({ page }) => {
+  // The inline onsubmit must cancel the native submit, which would otherwise
+  // reload the page (or, as a GET, put the details in the URL). A listener on
+  // window runs after it, so it sees whether the submit was cancelled.
+  await page.addInitScript(() => {
+    window.addEventListener('submit', (event) => { window.__cancelled = event.defaultPrevented; });
+  });
   await page.route('**/photo-upload.js', (route) => route.abort());
   await page.goto(PAGE_URL);
+  await expect(page.locator('form.booking-form')).toHaveAttribute('method', 'post');
   await fillRequired(page);
   await page.click('button[type=submit]');
 
-  await expect(page.locator('.form-error')).toHaveText(NOT_SENT);
+  expect(await page.evaluate(() => window.__cancelled)).toBe(true);
+  expect(page.url()).toBe(PAGE_URL); // no ?name=…&email=…
+  // Once sendBooking is connected, the thanks note will say the booking went
+  // through, so the fallback must not reuse it.
+  await expect(page.locator(formError)).toHaveText(NOT_SENT);
   await expect(page.locator(note)).toHaveText('');
+});
+
+base.test('if the script fails partway, data-ready stays unset and the fallback answers', async ({ page }) => {
+  // form.dataset.ready = 'true' must be the script's last line: set earlier,
+  // a later error would leave a form that neither script nor fallback answers.
+  // (Uses Playwright's own test: this one expects a page error.)
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    const add = EventTarget.prototype.addEventListener;
+    EventTarget.prototype.addEventListener = function (...args) {
+      if (this instanceof Element && this.classList.contains('photo-remove')) throw new Error('script failed partway');
+      return add.apply(this, args);
+    };
+  });
+  await page.goto(PAGE_URL);
+  expect(errors).toEqual(['script failed partway']);
+  await base.expect(page.locator('form.booking-form')).not.toHaveAttribute('data-ready');
+
+  await fillRequired(page);
+  await page.click('button[type=submit]');
+  await base.expect(page.locator(formError)).toHaveText(NOT_SENT);
 });
 
 test.describe('with JavaScript off', () => {
@@ -154,10 +233,14 @@ test('the message guidance stays visible as help text, not just a placeholder', 
 test('optional fields say so and required ones do not', async ({ page }) => {
   await openForm(page);
   const fields = await page.$$eval('.booking-form input, .booking-form textarea', (controls) =>
-    controls.map((el) => ({ name: el.name, required: el.required, label: el.closest('label').textContent })));
+    controls.map((el) => {
+      const label = el.closest('label');
+      return { name: el.name, required: el.required, label: label ? label.textContent : null };
+    }));
   expect(fields.length).toBeGreaterThan(0);
   for (const field of fields) {
-    expect(`${field.name}: ${field.label.includes('(optional)')}`).toBe(`${field.name}: ${!field.required}`);
+    expect(field.label, `${field.name} has a label`).not.toBeNull();
+    expect(field.label.includes('(optional)'), `${field.name} says "(optional)"`).toBe(!field.required);
   }
 });
 
