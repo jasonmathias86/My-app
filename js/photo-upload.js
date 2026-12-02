@@ -46,7 +46,7 @@
   var convertedFile = null;  // the converted File, ready to upload
   var conversion = null;     // Promise for the conversion in progress, if any
   var previewUrl = null;
-  var photoFailed = false;  // the latest conversion failed (see the submit handler)
+  var photoFailed = false;  // the latest pick was rejected or failed to convert (see the submit handler)
   var submitting = false;    // true while a submit waits on the photo / upload
 
   // ---------- helpers ----------
@@ -300,6 +300,14 @@
     preview.hidden = false;
   }
 
+  // Turns down a pick before converting it. It counts as a failed photo, so a
+  // submit waiting on an earlier photo stops instead of sending without one.
+  function rejectPhoto(message) {
+    input.value = '';
+    photoFailed = true;
+    setStatus(message, true);
+  }
+
   input.addEventListener('change', function () {
     var file = input.files && input.files[0];
     clearPhoto(true);
@@ -307,19 +315,11 @@
     setStatus('');
     if (!file) return;
 
-    // A rejected pick counts as a failed photo, so a submit waiting on an
-    // earlier photo stops instead of sending without one.
     if (!isAcceptedFile(file)) {
-      input.value = '';
-      photoFailed = true;
-      setStatus('Please choose a JPEG, PNG or WebP photo.', true);
-      return;
+      return rejectPhoto('Please choose a JPEG, PNG or WebP photo.');
     }
     if (file.size > MAX_INPUT_BYTES) {
-      input.value = '';
-      photoFailed = true;
-      setStatus('That photo is over ' + formatBytes(MAX_INPUT_BYTES) + '. Please choose a smaller one.', true);
-      return;
+      return rejectPhoto('That photo is over ' + formatBytes(MAX_INPUT_BYTES) + '. Please choose a smaller one.');
     }
 
     setStatus('Preparing your photo…');
