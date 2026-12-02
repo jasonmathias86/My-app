@@ -307,13 +307,17 @@
     setStatus('');
     if (!file) return;
 
+    // A rejected pick counts as a failed photo, so a submit waiting on an
+    // earlier photo stops instead of sending without one.
     if (!isAcceptedFile(file)) {
       input.value = '';
+      photoFailed = true;
       setStatus('Please choose a JPEG, PNG or WebP photo.', true);
       return;
     }
     if (file.size > MAX_INPUT_BYTES) {
       input.value = '';
+      photoFailed = true;
       setStatus('That photo is over ' + formatBytes(MAX_INPUT_BYTES) + '. Please choose a smaller one.', true);
       return;
     }
@@ -398,7 +402,8 @@
         return;
       }
       var data = new FormData(form);
-      // Upload the converted WebP, never the original file.
+      // Upload the re-encoded photo (or a verified metadata-free WebP), never
+      // the raw input.
       if (convertedFile) {
         data.set('photo', convertedFile, convertedFile.name);
       } else {

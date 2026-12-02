@@ -239,6 +239,26 @@ test.describe('submitting', () => {
     await expect(page.locator('.form-note')).toBeVisible();
   });
 
+  for (const [label, file] of [
+    ['wrong type', { name: 'dog.gif', type: 'image/gif', bytes: Buffer.from('GIF89a') }],
+    ['too large', { name: 'big.jpg', type: 'image/jpeg', bytes: Buffer.alloc(21 * 1024 * 1024) }],
+  ]) {
+    test(`a ${label} pick while a submit waits stops the booking`, async ({ page }) => {
+      await openForm(page, { init: [slowDecoding] });
+      const jpeg = await makeImage(page, { type: 'image/jpeg' });
+      await fillRequired(page);
+      await pickFile(page, { name: 'Alpha.jpg', type: 'image/jpeg', bytes: jpeg });
+      await page.click('button[type=submit]');
+      await pickFile(page, file);
+      await expect(page.locator('button[type=submit]')).toBeEnabled();
+
+      expect(await uploads(page)).toEqual([]);
+      await expect(page.locator('.form-note')).toBeHidden();
+      await expect(page.locator(status)).toHaveClass(/is-error/);
+      await expect(page.locator('input[name=photo]')).toBeFocused();
+    });
+  }
+
   test('removing the photo leaves it out of the upload', async ({ page }) => {
     await openForm(page);
     await pickFile(page, { name: 'dog.jpg', type: 'image/jpeg', bytes: await makeImage(page, { type: 'image/jpeg' }) });
