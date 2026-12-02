@@ -1,10 +1,9 @@
 // The dog photo field: in-browser WebP conversion, validation, and what the
 // form uploads.
 
-const { test, expect } = require('@playwright/test');
 const {
-  openForm, fillRequired, pickFile, photoResult, submit, uploads, lastUpload,
-  makeImage, bigPng, withExifOrientation, addWebPChunk, slowDecoding,
+  test, expect, openForm, fillRequired, pickFile, photoResult, submit, uploads, lastUpload,
+  makeImage, bigPng, withExifOrientation, addWebPChunk, holdDecoding, releaseDecoding,
 } = require('./helpers');
 
 const status = '.photo-status';
@@ -13,7 +12,7 @@ const status = '.photo-status';
 
 test.describe('conversion', () => {
   test('a large JPEG is resized to 1600px and uploaded as WebP', async ({ page }) => {
-    const errors = await openForm(page);
+    await openForm(page);
     const jpeg = await makeImage(page, { type: 'image/jpeg', width: 3200, height: 2400 });
     await pickFile(page, { name: 'Biscuit at the park.jpg', type: 'image/jpeg', bytes: jpeg });
     const result = await photoResult(page);
@@ -25,7 +24,6 @@ test.describe('conversion', () => {
     expect(await uploads(page)).toEqual([{ name: 'Biscuit-at-the-park.webp', type: 'image/webp', size: expect.any(Number) }]);
     const upload = await lastUpload(page);
     expect([upload.width, upload.height]).toEqual([1600, 1200]);
-    expect(errors).toEqual([]);
   });
 
   test('EXIF rotation is applied and the EXIF data (with GPS) is removed', async ({ page }) => {
@@ -160,7 +158,7 @@ test.describe('file checks', () => {
 
   test('rejects files over 20 MB', async ({ page }) => {
     await openForm(page);
-    await pickFile(page, { name: 'big.jpg', type: 'image/jpeg', bytes: Buffer.alloc(21 * 1024 * 1024) });
+    await pickFile(page, { name: 'big.jpg', type: 'image/jpeg', size: 21 * 1024 * 1024 });
     expect((await photoResult(page)).status).toBe('That photo is over 20 MB. Please choose a smaller one.');
   });
 
@@ -194,19 +192,20 @@ test.describe('file checks', () => {
 
 test.describe('submitting', () => {
   test('a submit made while photo A converts sends photo B if B was picked meanwhile', async ({ page }) => {
-    await openForm(page, { init: [slowDecoding] });
+    await openForm(page, { init: [holdDecoding] });
     const jpeg = await makeImage(page, { type: 'image/jpeg' });
     await fillRequired(page);
     await pickFile(page, { name: 'Alpha.jpg', type: 'image/jpeg', bytes: jpeg });
     await page.click('button[type=submit]');
     await pickFile(page, { name: 'Bravo.jpg', type: 'image/jpeg', bytes: jpeg });
+    await releaseDecoding(page);
     await expect(page.locator('.form-note')).toBeVisible();
 
     expect((await uploads(page)).map((u) => u && u.name)).toEqual(['Bravo.webp']);
   });
 
   test('repeat clicks while a photo converts submit only once', async ({ page }) => {
-    await openForm(page, { init: [slowDecoding] });
+    await openForm(page, { init: [holdDecoding] });
     const jpeg = await makeImage(page, { type: 'image/jpeg' });
     await fillRequired(page);
     await pickFile(page, { name: 'Alpha.jpg', type: 'image/jpeg', bytes: jpeg });
@@ -217,16 +216,20 @@ test.describe('submitting', () => {
       form.requestSubmit();
       form.requestSubmit();
     });
+    await releaseDecoding(page);
     await expect(page.locator('button[type=submit]')).toBeEnabled();
 
     expect((await uploads(page)).map((u) => u && u.name)).toEqual(['Alpha.webp']);
   });
 
   test('if the photo fails while a submit waits, the booking is not sent', async ({ page }) => {
-    await openForm(page, { init: [slowDecoding] });
+    await openForm(page, { init: [holdDecoding] });
     await fillRequired(page);
     await pickFile(page, { name: 'huge.png', type: 'image/png', bytes: bigPng(20000, 20000) });
-    await submit(page);
+    await page.click('button[type=submit]');
+    await expect(page.locator('button[type=submit]')).toBeDisabled();
+    await releaseDecoding(page);
+    await expect(page.locator('button[type=submit]')).toBeEnabled();
 
     expect(await uploads(page)).toEqual([]);
     await expect(page.locator('.form-note')).toBeHidden();
@@ -242,16 +245,17 @@ test.describe('submitting', () => {
   for (const [label, file, message] of [
     ['wrong type', { name: 'dog.gif', type: 'image/gif', bytes: Buffer.from('GIF89a') },
       'Please choose a JPEG, PNG or WebP photo.'],
-    ['too large', { name: 'big.jpg', type: 'image/jpeg', bytes: Buffer.alloc(21 * 1024 * 1024) },
+    ['too large', { name: 'big.jpg', type: 'image/jpeg', size: 21 * 1024 * 1024 },
       'That photo is over 20 MB. Please choose a smaller one.'],
   ]) {
     test(`a ${label} pick while a submit waits stops the booking`, async ({ page }) => {
-      await openForm(page, { init: [slowDecoding] });
+      await openForm(page, { init: [holdDecoding] });
       const jpeg = await makeImage(page, { type: 'image/jpeg' });
       await fillRequired(page);
       await pickFile(page, { name: 'Alpha.jpg', type: 'image/jpeg', bytes: jpeg });
       await page.click('button[type=submit]');
       await pickFile(page, file);
+      await releaseDecoding(page);
       await expect(page.locator('button[type=submit]')).toBeEnabled();
 
       expect(await uploads(page)).toEqual([]);

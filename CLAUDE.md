@@ -139,14 +139,22 @@ copy and you must update the others:
 ## Tests
 
 - Tests check what the form would upload, not network traffic:
-  `recordUploads` in `tests/helpers.js` wraps `FormData.set`/`delete`, and
-  `uploads()` / `lastUpload()` read back each submit's photo (or `null` for
-  none).
+  `recordUploads` in `tests/helpers.js` keeps every `FormData` built from the
+  booking form, and `uploads()` / `lastUpload()` read the photo each one
+  finally holds (or `null` for none; more than one is an error).
+- Import `test` and `expect` from `./helpers`, not `@playwright/test`: that
+  `test` fails any test whose page throws an uncaught error.
+- Use `submit()` for a submit that should go through: it fails if the form
+  didn't actually submit.
 - Make test images in the test (`makeImage`, `bigPng`, `withExifOrientation`,
   `addWebPChunk`); don't commit binary fixtures.
 - Use `pickFile` rather than `setInputFiles` when the MIME type matters;
   Playwright fills in a type from the file name.
-- Use `slowDecoding` to act while a photo is still converting.
+- To act while a photo is still converting, open the page with the
+  `holdDecoding` init script and call `releaseDecoding(page)` when the test is
+  ready for decoding to finish. Don't use fixed delays.
+- `tests/helpers.spec.js` tests the helpers themselves. When you change a
+  helper, keep it able to catch the mistake it guards against.
 - Check that a new test fails without the change it covers. Never skip or
   delete a test to get CI green.
 
