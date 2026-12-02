@@ -75,9 +75,9 @@ it must check type, size and dimensions again (suggested: `sharp` in Node).
   contrast table in the README when you add or change a token.
 - Don't hide a live region (`role="status"`/`role="alert"`) with
   `display: none` or `hidden` while it waits for a message; screen readers may
-  not announce text that appears in it. `.photo-status` follows this. Known
-  gap: `.form-note` and `.form-error` still start `hidden`; fix them the same
-  way when touching that code.
+  not announce text that appears in it. Keep it in the page, empty, and set
+  its text to announce something (see `.photo-status`, `.form-note`,
+  `.form-error`; the CSS takes empty ones out of the layout).
 - Check layouts at phone width (no horizontal scroll) and in dark mode.
 
 ## Tests

@@ -343,8 +343,8 @@
   // Hide the "Thanks!" note and any send error once the customer changes
   // anything after submitting.
   function hideNote() {
-    note.hidden = true;
-    formError.hidden = true;
+    note.textContent = '';
+    formError.textContent = '';
   }
   form.addEventListener('input', hideNote);
   form.addEventListener('change', hideNote);
@@ -405,11 +405,12 @@
         data.delete('photo');
       }
 
+      // Setting the text (rather than un-hiding the element) is what makes
+      // screen readers announce it.
       return sendBooking(data).then(function () {
-        note.hidden = false;
+        note.textContent = note.dataset.message;
       }, function () {
         formError.textContent = "We couldn't send your booking. Please try again in a moment.";
-        formError.hidden = false;
       });
     }).then(done, done);
 
