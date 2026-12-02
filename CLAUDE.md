@@ -26,13 +26,16 @@ npx playwright test -g "email"                    # tests whose name matches
 npx playwright test tests/photo-upload.spec.js:15 # one test, by file and line
 ```
 
+Tests open `index.html` over `file://`; no server is needed. CI
+(`.github/workflows/test.yml`) runs `npm test` on every pull request and on
+pushes to `main`, and must be green before merging.
+
 Formatting is Prettier (pinned in `package.json`, settings in
 `.prettierrc.json`): `npm run format` rewrites files, `npm run format:check`
 checks them, and CI runs the check. In Claude Code, a hook in
 `.claude/settings.json` formats each file Claude edits. `README.md` is left
-out: the palette tests read its table row by row. There is no linter. Tests open `index.html` over `file://`; no
-server is needed. CI (`.github/workflows/test.yml`) runs `npm test` on every
-pull request and on pushes to `main`, and must be green before merging.
+out: the palette tests read its table row by row. There is no linter.
+
 To look at the site in a real browser, use the Playwright MCP server from
 `.mcp.json` (pinned, headless, uses the installed Chrome). It blocks `file://`
 pages, and that stays on: allowing them would open every file on the machine
