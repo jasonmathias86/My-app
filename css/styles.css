@@ -13,19 +13,19 @@
   --color-bg:            #f8fafc;  /* page background            */
   --color-surface:       #ffffff;  /* cards, header, inputs      */
   --color-surface-alt:   #f1f5f9;  /* alternate section bg       */
-  --color-border:        #e2e8f0;
+  --color-border:        #e2e8f0;  /* 1.2:1 on surface: decorative edges only */
   --color-border-strong: #64748b;  /* inputs, toggle track: 4.3:1+ (UI needs 3:1) */
 
   --color-text:          #0f172a;  /* 17.1:1 on bg  */
   --color-text-muted:    #475569;  /*  7.2:1 on bg  */
 
   --color-primary:       #0f766e;  /* links / brand (teal): 5.2:1 on bg */
-  --color-primary-hover: #115e59;
+  --color-primary-hover: #115e59;  /* 7.6:1 with on-primary text */
   --color-on-primary:    #ffffff;  /* 5.5:1 on primary */
   --color-primary-soft:  #ccfbf1;  /* subtle tint (eyebrow badge)  */
   --color-on-primary-soft: #115e59; /* 6.7:1 on primary-soft */
 
-  --color-focus:         #0f766e;
+  --color-focus:         #0f766e;  /* 5.0:1+ on bg, surface-alt (UI needs 3:1) */
   --color-error:         #b91c1c;  /* 6.2:1 on bg */
   --shadow:              0 1px 3px rgb(15 23 42 / 0.08), 0 4px 12px rgb(15 23 42 / 0.06);
 
@@ -43,19 +43,19 @@
   --color-bg:            #0b1120;
   --color-surface:       #151e2f;
   --color-surface-alt:   #111a2b;
-  --color-border:        #26334a;
+  --color-border:        #26334a;  /* 1.3:1 on surface: decorative edges only */
   --color-border-strong: #64748b;  /* inputs, toggle track: 3.5:1+ (UI needs 3:1) */
 
   --color-text:          #e2e8f0;  /* 15.3:1 on bg */
   --color-text-muted:    #94a3b8;  /*  7.3:1 on bg */
 
   --color-primary:       #2dd4bf;  /* 10.1:1 on bg */
-  --color-primary-hover: #5eead4;
+  --color-primary-hover: #5eead4;  /* 12.7:1 with on-primary text */
   --color-on-primary:    #0b1120;  /* 10.1:1 on primary */
   --color-primary-soft:  #0f3a3a;
   --color-on-primary-soft: #5eead4; /* 8.4:1 on primary-soft */
 
-  --color-focus:         #5eead4;
+  --color-focus:         #5eead4;  /* 11.8:1+ on bg, surface-alt (UI needs 3:1) */
   --color-error:         #fca5a5;  /* 9.9:1 on bg */
   --shadow:              0 1px 3px rgb(0 0 0 / 0.4), 0 4px 12px rgb(0 0 0 / 0.3);
 }
