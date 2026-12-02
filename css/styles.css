@@ -248,7 +248,10 @@ a:hover {
   }
 }
 
-.theme-toggle[aria-checked="true"] .theme-toggle-thumb {
+/* The switch's look follows data-theme on <html>, which the <head> script
+   sets before the first paint, so it never starts in the wrong position.
+   aria-checked (set by js/app.js) is for assistive tech. */
+:root[data-theme="dark"] .theme-toggle-thumb {
   transform: translateX(26px);
 }
 
@@ -268,11 +271,11 @@ a:hover {
   stroke: none;
 }
 
-.theme-toggle[aria-checked="true"] .icon-sun {
+:root[data-theme="dark"] .theme-toggle .icon-sun {
   display: none;
 }
 
-.theme-toggle[aria-checked="true"] .icon-moon {
+:root[data-theme="dark"] .theme-toggle .icon-moon {
   display: block;
 }
 
@@ -436,6 +439,7 @@ a:hover {
 
 /* Dog photo upload */
 
+.field,
 .photo-field {
   display: grid;
   gap: 6px;

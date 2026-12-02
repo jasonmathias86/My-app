@@ -73,7 +73,8 @@ an older promise ignores its own result when `conversion !== thisConversion`.
 ### Submit
 
 The inline `onsubmit` on the form always calls `preventDefault()` first; if the
-script never set `data-ready`, it shows the note itself. The script's handler
+script never set `data-ready`, it shows the `.form-error`'s `data-message`
+("your booking wasn't sent") itself. The script's handler
 then ignores repeat submits, waits on `waitForPhoto()` (which re-waits if the
 photo changes meanwhile), stops if `photoFailed`, builds `FormData` with the
 converted file in place of the original, and calls `sendBooking(data)`.
@@ -107,6 +108,8 @@ it must check type, size and dimensions again (suggested: `sharp` in Node).
   `form.dataset.ready = 'true'` as the script's last line. Together they stop a
   native submit from putting the customer's details in the URL when the script
   fails, and keep the button responsive.
+- Don't add `enctype="multipart/form-data"` to the form: with JavaScript off, a
+  native submit would then upload the original photo, location data and all.
 
 ### Limits and messages are pinned in several places
 
