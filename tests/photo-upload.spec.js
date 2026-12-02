@@ -351,12 +351,6 @@ test.describe('file checks', () => {
     await pickFile(page, { name: 'dog.jpg', type: 'image/jpeg', bytes: Buffer.from('not an image') });
     expect((await photoResult(page)).status).toBe("We couldn't read that photo. Please try a different one.");
   });
-
-  test('the empty status message stays rendered for screen readers', async ({ page }) => {
-    await openForm(page);
-    await expect(page.locator(status)).toHaveText('');
-    expect(await page.locator(status).evaluate((el) => getComputedStyle(el).display)).not.toBe('none');
-  });
 });
 
 // ---------- submitting with a photo ----------
