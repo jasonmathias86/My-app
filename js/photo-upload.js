@@ -45,6 +45,7 @@
   var convertedFile = null;  // the converted File, ready to upload
   var conversion = null;     // Promise for the conversion in progress, if any
   var previewUrl = null;
+  var photoFailed = false;  // the latest conversion failed (see the submit handler)
   var submitting = false;    // true while a submit waits on the photo / upload
 
   // ---------- helpers ----------
@@ -160,11 +161,54 @@
     }, function () { return false; });
   }
 
+  // Some privacy settings (Firefox's resistFingerprinting, Tor Browser) block
+  // reading pixels back from a canvas: toBlob() and getImageData() then return
+  // a blank white image. Converting would upload that blank instead of the
+  // photo, so check once by round-tripping two known pixels through toBlob().
+  // Small differences are allowed, since some browsers add fingerprinting noise.
+  var canvasCheck = null;
+  function canvasReadbackWorks() {
+    if (canvasCheck) return canvasCheck;
+    var expected = [[220, 30, 30], [30, 30, 220]]; // a red pixel and a blue pixel
+    var canvas = document.createElement('canvas');
+    canvas.width = 2;
+    canvas.height = 1;
+    var ctx = canvas.getContext('2d');
+    expected.forEach(function (rgb, x) {
+      ctx.fillStyle = 'rgb(' + rgb.join(',') + ')';
+      ctx.fillRect(x, 0, 1, 1);
+    });
+    canvasCheck = canvasToBlob(canvas, 'image/png').then(function (blob) {
+      if (!blob) return false;
+      return decodeWithImgElement(blob).then(function (decoded) {
+        var check = document.createElement('canvas');
+        check.width = 2;
+        check.height = 1;
+        var checkCtx = check.getContext('2d');
+        try {
+          checkCtx.drawImage(decoded.source, 0, 0);
+        } finally {
+          decoded.release();
+        }
+        var pixels = checkCtx.getImageData(0, 0, 2, 1).data;
+        return expected.every(function (rgb, x) {
+          return rgb.every(function (value, i) {
+            return Math.abs(pixels[x * 4 + i] - value) <= 16;
+          });
+        });
+      });
+    }).catch(function () { return false; });
+    return canvasCheck;
+  }
+
   // Returns a Promise<File> holding the resized WebP (or JPEG fallback).
   function convertToWebP(file) {
     var resized = false;
 
-    return readDimensions(file).then(function (size) {
+    return canvasReadbackWorks().then(function (works) {
+      if (!works) throw new Error('canvas-blocked');
+      return readDimensions(file);
+    }).then(function (size) {
       if (size.width * size.height > MAX_PIXELS) {
         var error = new Error('dimensions');
         error.size = size;
@@ -243,6 +287,7 @@
   input.addEventListener('change', function () {
     var file = input.files && input.files[0];
     clearPhoto(true);
+    photoFailed = false;
     setStatus('');
     if (!file) return;
 
@@ -266,7 +311,11 @@
     }).catch(function (error) {
       if (conversion !== thisConversion) return;
       clearPhoto();
-      if (error.message === 'dimensions') {
+      photoFailed = true;
+      if (error.message === 'canvas-blocked') {
+        setStatus("Your browser's privacy settings stop us preparing photos here. " +
+          'You can send the booking without one, or try another browser.', true);
+      } else if (error.message === 'dimensions') {
         setStatus('That photo is too big to process (' + error.size.width + ' × ' +
           error.size.height + ' pixels). Please choose a smaller one.', true);
       } else {
@@ -285,6 +334,7 @@
   removeBtn.addEventListener('click', function () {
     hideNote();
     clearPhoto();
+    photoFailed = false;
     setStatus('Photo removed.');
     input.focus();
   });
@@ -304,8 +354,18 @@
     submitting = true;
     submitBtn.disabled = true;
     note.hidden = true;
+    // A failure the customer already saw (the photo was cleared, with an error
+    // message) doesn't block this submit: sending without a photo is what the
+    // form now shows. Only a failure while this submit waits stops it.
+    photoFailed = false;
 
     waitForPhoto().then(function () {
+      if (photoFailed) {
+        // The photo they picked couldn't be used. Don't send the booking without
+        // it behind their back; the status message says what went wrong.
+        input.focus();
+        return;
+      }
       var data = new FormData(form);
       // Upload the converted WebP, never the original file.
       if (convertedFile) {
