@@ -1,7 +1,6 @@
 # CLAUDE.md
 
-Guidance for Claude Code (and anyone else) working in this repo. The README
-covers how things work; this file covers how to change them.
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 ## README.md
 
@@ -16,27 +15,70 @@ Pawsome: a one-page dog-walking site in plain HTML, CSS and JavaScript.
   with `defer`; keep new code in that style so it runs as-is.
 - **npm is only for the tests.** Nothing the site loads comes from
   `node_modules`. Add no runtime dependencies.
-- `js/app.js` is the theme toggle; `js/photo-upload.js` is the booking form's
-  dog photo field and submit handling.
 
 ## Commands
 
 ```sh
-npm install                        # first time
-npx playwright install chromium    # first time, outside the cloud container
-npm test                           # Playwright tests in Chromium, ~15 s
-npx playwright test -g "email"     # run tests whose name matches
+npm install                                       # first time
+npx playwright install chromium                   # first time, outside the cloud container
+npm test                                          # all Playwright tests in Chromium, ~15 s
+npx playwright test -g "email"                    # tests whose name matches
+npx playwright test tests/photo-upload.spec.js:15 # one test, by file and line
 ```
 
-Tests open `index.html` over `file://`; no server is needed. CI
-(`.github/workflows/test.yml`) runs `npm test` on every pull request and on
-pushes to `main`, and must be green before merging.
+There is no linter or formatter. Tests open `index.html` over `file://`; no
+server is needed. CI (`.github/workflows/test.yml`) runs `npm test` on every
+pull request and on pushes to `main`, and must be green before merging.
 
 ## Code style
 
 - Indent with 2 spaces, never tabs, in every file type (HTML, CSS, JS, YAML,
   Markdown). Continuation lines inside comments may line up with the text
   above instead.
+
+## Architecture
+
+### Theme (`index.html` `<head>`, `js/app.js`, `css/styles.css`)
+
+An inline script in `<head>` sets `data-theme` on `<html>` before the page
+paints: the saved choice from `localStorage`, or else the OS setting.
+`js/app.js` wires up the header switch (`.theme-toggle`) and keeps following OS
+changes until the user picks a theme. The CSS has three palettes: light
+(`:root`), dark (`:root[data-theme="dark"]`), and a dark fallback under
+`@media (prefers-color-scheme: dark)` scoped to `:root:not([data-theme])`, which
+only applies when JavaScript is off.
+
+### Photo pipeline (`js/photo-upload.js`, one IIFE)
+
+On the file input's `change`:
+
+1. `isAcceptedFile` checks the type (plus JPEG aliases; for an empty or generic
+   type, the extension), then the size limit (`MAX_INPUT_BYTES`) is checked.
+2. `convertToWebP` runs `canvasReadbackWorks` once per page: if the browser
+   blocks reading canvas pixels, the photo is rejected.
+3. `readDimensions` reads width and height via `<img>` without decoding pixels,
+   and enforces `MAX_PIXELS`.
+4. `decodeImage` decodes with EXIF rotation (`createImageBitmap`, falling back
+   to `decodeWithImgElement`).
+5. The image is drawn to a canvas at most `MAX_DIMENSION` px on its longest
+   side, then `toBlob` encodes WebP, or JPEG on white if WebP isn't supported
+   (Safari).
+6. If the photo wasn't resized and didn't get smaller, the original is kept
+   only when `isMetadataFreeWebP` passes; otherwise the re-encode is used.
+
+State lives in the IIFE: `conversion` (the promise in flight), `convertedFile`,
+`photoFailed` and `submitting`. Picking a new photo replaces `conversion`, and
+an older promise ignores its own result when `conversion !== thisConversion`.
+
+### Submit
+
+The inline `onsubmit` on the form always calls `preventDefault()` first; if the
+script never set `data-ready`, it shows the note itself. The script's handler
+then ignores repeat submits, waits on `waitForPhoto()` (which re-waits if the
+photo changes meanwhile), stops if `photoFailed`, builds `FormData` with the
+converted file in place of the original, and calls `sendBooking(data)`.
+Messages are shown by setting the text of `.photo-status`, `.form-note` or
+`.form-error`.
 
 ## Rules that matter
 
@@ -65,39 +107,47 @@ it must check type, size and dimensions again (suggested: `sharp` in Node).
   `form.dataset.ready = 'true'` as the script's last line. Together they stop a
   native submit from putting the customer's details in the URL when the script
   fails, and keep the button responsive.
-- A submit waits for any photo still converting (`waitForPhoto`) and ignores
-  repeat clicks while pending. If the photo fails during that wait, the
-  booking is not sent.
+
+### Limits and messages are pinned in several places
+
+The limits and user-facing messages appear in more than one file. Change one
+copy and you must update the others:
+
+- `js/photo-upload.js`: the constants and messages.
+- `index.html`: the help text (20 MB).
+- `README.md`: 20 MB, 1600 px, the quality settings.
+- `tests/`: exact message strings, 1600×1200 and 50 MP.
 
 ### Styling and accessibility
 
 - Colours come only from the `--color-*` tokens in `css/styles.css`. A new
-  token needs a value in all three palettes: light (`:root`), dark
-  (`:root[data-theme="dark"]`) and the no-JS dark fallback under
-  `@media (prefers-color-scheme: dark)`.
-- Text must meet WCAG AA (4.5:1) and UI parts 3:1 in both themes. Update the
-  contrast table in the README when you add or change a token.
+  token needs a value in all three palettes, and its contrast in the README
+  table and the comment beside it.
+- Text must meet WCAG AA (4.5:1) and UI parts 3:1 in both themes, on the
+  background it actually sits on (the booking form is on
+  `--color-surface-alt`).
 - Don't hide a live region (`role="status"`/`role="alert"`) with
   `display: none` or `hidden` while it waits for a message; screen readers may
   not announce text that appears in it. Keep it in the page, empty, and set
-  its text to announce something (see `.photo-status`, `.form-note`,
-  `.form-error`; the CSS takes empty ones out of the layout).
+  its text to announce something (the CSS takes empty ones out of the layout).
 - Check layouts at phone width (no horizontal scroll) and in dark mode.
 
 ## Tests
 
-- Add or update a test in `tests/` for every behaviour change, and check it
-  fails without the change.
+- Tests check what the form would upload, not network traffic:
+  `recordUploads` in `tests/helpers.js` wraps `FormData.set`/`delete`, and
+  `uploads()` / `lastUpload()` read back each submit's photo (or `null` for
+  none).
 - Make test images in the test (`makeImage`, `bigPng`, `withExifOrientation`,
-  `addWebPChunk` in `tests/helpers.js`); don't commit binary fixtures.
+  `addWebPChunk`); don't commit binary fixtures.
 - Use `pickFile` rather than `setInputFiles` when the MIME type matters;
   Playwright fills in a type from the file name.
 - Use `slowDecoding` to act while a photo is still converting.
-- Never skip or delete a test to get green.
+- Check that a new test fails without the change it covers. Never skip or
+  delete a test to get CI green.
 
-## Git and pull requests
+## Pull requests
 
-- Work on a branch and open a pull request into `main`; don't push to `main`.
-- Explain what changed and why in the PR, and how it was tested, including
-  what was not tested (so far, only Chromium has been tested; Safari and
-  Firefox haven't).
+- Work on a branch and merge into `main` through a pull request.
+- Say what wasn't tested. So far only Chromium has been tested, not Safari,
+  Firefox or a real screen reader.
