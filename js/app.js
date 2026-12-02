@@ -6,7 +6,9 @@
   var STORAGE_KEY = 'theme';
   var root = document.documentElement;
   var toggle = document.querySelector('.theme-toggle');
-  var systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+  // null where matchMedia is missing (very old browsers, some webviews): the
+  // page then stays on whatever the <head> script chose.
+  var systemDark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 
   function getSavedTheme() {
     try {
@@ -34,26 +36,32 @@
     }
   }
 
+  // Whether the user has picked a theme. Kept in memory as well as storage,
+  // because saving fails silently when storage is blocked.
+  var userPicked = !!getSavedTheme();
+
   // Sync the switch with whatever the <head> script chose.
   applyTheme(root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light');
 
   if (toggle) {
     toggle.addEventListener('click', function () {
       var next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      userPicked = true;
       applyTheme(next);
       saveTheme(next);
     });
   }
 
-  // If the user hasn't picked a theme yet, follow OS changes live.
+  // If the user hasn't picked a theme yet, follow OS changes live. (Storage
+  // is checked too, so a pick made in another tab also stops this.)
   function onSystemChange(event) {
-    if (!getSavedTheme()) {
+    if (!userPicked && !getSavedTheme()) {
       applyTheme(event.matches ? 'dark' : 'light');
     }
   }
-  if (systemDark.addEventListener) {
+  if (systemDark && systemDark.addEventListener) {
     systemDark.addEventListener('change', onSystemChange);
-  } else if (systemDark.addListener) {
+  } else if (systemDark && systemDark.addListener) {
     systemDark.addListener(onSystemChange); // older Safari
   }
 
