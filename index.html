@@ -103,8 +103,10 @@
         <h2>Book a walk</h2>
         <p class="section-intro">Tell us about your dog and when you need walks, and we'll get back to you.</p>
         <!-- method="post" and the inline preventDefault keep a native submit from
-             putting the customer's details in the URL if js/photo-upload.js fails. -->
-        <form class="form booking-form" method="post" enctype="multipart/form-data" onsubmit="event.preventDefault();">
+             putting the customer's details in the URL if js/photo-upload.js fails.
+             The script sets data-ready once it handles submits; until then the
+             inline handler shows the note, so the button still responds. -->
+        <form class="form booking-form" method="post" enctype="multipart/form-data" onsubmit="event.preventDefault(); if (!this.dataset.ready) this.querySelector('.form-note').hidden = false;">
           <label>
             Name
             <input type="text" name="name" placeholder="Your name" required>
@@ -138,6 +140,7 @@
           </label>
           <button type="submit" class="btn btn-primary">Request a walk</button>
           <p class="form-note" role="status" hidden>Thanks! This is a demo form, so nothing was sent.</p>
+          <p class="form-error" role="alert" hidden></p>
         </form>
       </div>
     </section>

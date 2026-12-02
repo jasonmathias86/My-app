@@ -40,6 +40,7 @@
   var removeBtn = form.querySelector('.photo-remove');
   var status = form.querySelector('.photo-status');
   var note = form.querySelector('.form-note');
+  var formError = form.querySelector('.form-error');
   var submitBtn = form.querySelector('button[type="submit"]');
 
   var convertedFile = null;  // the converted File, ready to upload
@@ -67,10 +68,17 @@
     return name.replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '') || 'dog-photo';
   }
 
-  // Some file pickers (e.g. Android cloud providers) report no MIME type. Then
-  // go by the extension, and if there isn't one, let decoding decide.
+  // Non-standard names some systems use for JPEG.
+  var TYPE_ALIASES = ['image/jpg', 'image/pjpeg'];
+
+  // Accept the three types (and JPEG aliases). Reject any other image type,
+  // such as GIF or HEIC. Some file pickers (e.g. Android cloud providers) give
+  // no type or a generic one like application/octet-stream: then go by the
+  // extension, and if there isn't one, let decoding decide.
   function isAcceptedFile(file) {
-    if (file.type) return ACCEPTED_TYPES.indexOf(file.type) !== -1;
+    var type = file.type.toLowerCase();
+    if (ACCEPTED_TYPES.indexOf(type) !== -1 || TYPE_ALIASES.indexOf(type) !== -1) return true;
+    if (type.indexOf('image/') === 0) return false;
     return ACCEPTED_EXTENSIONS.test(file.name) || !/\.[^.]+$/.test(file.name);
   }
 
@@ -140,9 +148,14 @@
     });
   }
 
-  // True if the file is a still WebP with no EXIF or XMP metadata. Walks the
-  // file's RIFF chunks rather than trusting the VP8X header flags, since a
-  // sloppy writer can include a chunk without setting its flag.
+  // Chunks a still WebP may contain without carrying anything about the
+  // customer: image data, alpha, the extended header and a colour profile.
+  var IMAGE_ONLY_CHUNKS = ['VP8 ', 'VP8L', 'VP8X', 'ALPH', 'ICCP'];
+
+  // True if the file is a still WebP made only of IMAGE_ONLY_CHUNKS, with
+  // nothing after the RIFF data. Walks the chunks rather than trusting the VP8X
+  // header flags, and allows only known chunks, so EXIF, XMP, animation,
+  // custom chunks and appended bytes all mean the photo gets re-encoded.
   function isMetadataFreeWebP(file) {
     return file.arrayBuffer().then(function (buffer) {
       var view = new DataView(buffer);
@@ -151,13 +164,16 @@
           view.getUint8(offset + 2), view.getUint8(offset + 3));
       }
       if (buffer.byteLength < 20 || tag(0) !== 'RIFF' || tag(8) !== 'WEBP') return false;
-      for (var offset = 12; offset + 8 <= buffer.byteLength;) {
-        var chunk = tag(offset);
-        if (chunk === 'EXIF' || chunk === 'XMP ' || chunk === 'ANIM' || chunk === 'ANMF') return false;
+      // The RIFF size must cover exactly the rest of the file.
+      if (view.getUint32(4, true) + 8 !== buffer.byteLength) return false;
+      var offset = 12;
+      while (offset < buffer.byteLength) {
+        if (offset + 8 > buffer.byteLength) return false;
+        if (IMAGE_ONLY_CHUNKS.indexOf(tag(offset)) === -1) return false;
         var size = view.getUint32(offset + 4, true);
         offset += 8 + size + (size % 2); // chunks are padded to an even length
       }
-      return true;
+      return offset === buffer.byteLength;
     }, function () { return false; });
   }
 
@@ -324,9 +340,11 @@
     });
   });
 
-  // Hide the "Thanks!" note once the customer changes anything after submitting.
+  // Hide the "Thanks!" note and any send error once the customer changes
+  // anything after submitting.
   function hideNote() {
     note.hidden = true;
+    formError.hidden = true;
   }
   form.addEventListener('input', hideNote);
   form.addEventListener('change', hideNote);
@@ -338,6 +356,19 @@
     setStatus('Photo removed.');
     input.focus();
   });
+
+  // Sends the booking. The form is a demo, so for now this sends nothing. To
+  // connect it, replace the body with something like:
+  //   return fetch('/api/bookings', { method: 'POST', body: data })
+  //     .then(function (response) {
+  //       if (!response.ok) throw new Error('HTTP ' + response.status);
+  //     });
+  // (don't set Content-Type; the browser adds the multipart boundary).
+  // Resolving shows "Thanks!"; rejecting shows an error. The submit button
+  // stays disabled until the promise settles.
+  function sendBooking(data) { // eslint-disable-line no-unused-vars
+    return Promise.resolve();
+  }
 
   // Resolves once no conversion is running. If the customer picks another
   // photo while we wait, the conversion changes, so wait for the new one too.
@@ -353,7 +384,7 @@
     if (submitting) return; // ignore repeat clicks while one submit is pending
     submitting = true;
     submitBtn.disabled = true;
-    note.hidden = true;
+    hideNote();
     // A failure the customer already saw (the photo was cleared, with an error
     // message) doesn't block this submit: sending without a photo is what the
     // form now shows. Only a failure while this submit waits stops it.
@@ -374,12 +405,12 @@
         data.delete('photo');
       }
 
-      // When there's a booking endpoint, send it here and return its promise
-      // so the button stays disabled until the upload finishes, e.g.:
-      //   return fetch('/api/bookings', { method: 'POST', body: data })
-      // (don't set Content-Type; the browser adds the multipart boundary).
-
-      note.hidden = false;
+      return sendBooking(data).then(function () {
+        note.hidden = false;
+      }, function () {
+        formError.textContent = "We couldn't send your booking. Please try again in a moment.";
+        formError.hidden = false;
+      });
     }).then(done, done);
 
     function done() {
@@ -387,4 +418,8 @@
       submitBtn.disabled = false;
     }
   });
+
+  // Everything is set up: from now on the inline onsubmit in index.html leaves
+  // the note to this script.
+  form.dataset.ready = 'true';
 })();
