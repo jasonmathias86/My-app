@@ -87,12 +87,17 @@ test('the Claude Code hook formats an edited file in the repo, and nothing outsi
   const settings = JSON.parse(fs.readFileSync(path.join(root, '.claude', 'settings.json'), 'utf8'));
   const entry = settings.hooks.PostToolUse.find((hook) => hook.matcher === 'Edit|Write');
   const command = entry.hooks[0].command;
-  const runHook = (file) =>
+  // projectDir null runs it without CLAUDE_PROJECT_DIR, from the repo
+  // (where Prettier is installed), as a misconfigured or by-hand run would.
+  const runHook = (file, projectDir = root) => {
+    const env = { ...process.env, CLAUDE_PROJECT_DIR: projectDir };
+    if (projectDir === null) delete env.CLAUDE_PROJECT_DIR;
     execFileSync('bash', ['-c', command], {
-      cwd: os.tmpdir(),
-      env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+      cwd: projectDir === null ? root : os.tmpdir(),
+      env,
       input: JSON.stringify({ tool_name: 'Edit', tool_input: { file_path: file } }),
     });
+  };
   const unformatted = 'var  a = {b:1}\n';
 
   const inside = path.join(root, 'tests', `.hook-check-${process.pid}.js`);
@@ -100,10 +105,16 @@ test('the Claude Code hook formats an edited file in the repo, and nothing outsi
   try {
     fs.writeFileSync(inside, unformatted);
     fs.writeFileSync(outside, unformatted);
+    // Without CLAUDE_PROJECT_DIR it can't tell what's in the repo: it must do nothing.
+    runHook(inside, null);
+    runHook(outside, null);
+    expect(fs.readFileSync(inside, 'utf8'), 'repo file, variable unset').toBe(unformatted);
+    expect(fs.readFileSync(outside, 'utf8'), 'outside file, variable unset').toBe(unformatted);
+
     runHook(inside);
     runHook(outside);
-    expect(fs.readFileSync(inside, 'utf8')).toBe('var a = { b: 1 };\n');
-    expect(fs.readFileSync(outside, 'utf8')).toBe(unformatted);
+    expect(fs.readFileSync(inside, 'utf8'), 'repo file').toBe('var a = { b: 1 };\n');
+    expect(fs.readFileSync(outside, 'utf8'), 'outside file').toBe(unformatted);
   } finally {
     fs.rmSync(inside, { force: true });
     fs.rmSync(path.dirname(outside), { recursive: true, force: true });
