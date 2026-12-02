@@ -428,6 +428,12 @@ a:hover {
   color: var(--color-text-muted);
 }
 
+.form-error {
+  margin: 0;
+  color: var(--color-error);
+  font-weight: 500;
+}
+
 /* Dog photo upload */
 
 .photo-field {
