@@ -105,26 +105,31 @@
         <!-- method="post" and the inline preventDefault keep a native submit from
              putting the customer's details in the URL if js/photo-upload.js fails.
              The script sets data-ready once it handles submits; until then the
-             inline handler shows the note, so the button still responds.
+             inline handler shows the error's message, so the button still
+             responds and the customer knows nothing was sent.
+             There's no enctype="multipart/form-data" on purpose: with JavaScript
+             off, a native submit then sends only the photo's file name, never
+             the original file with its location data. The script builds its
+             own multipart upload with FormData.
              The note and error are live regions: they stay in the page, empty,
              and get their text when there's something to announce. -->
-        <form class="form booking-form" method="post" enctype="multipart/form-data" onsubmit="event.preventDefault(); if (!this.dataset.ready) { var note = this.querySelector('.form-note'); note.textContent = note.dataset.message; }">
+        <form class="form booking-form" method="post" onsubmit="event.preventDefault(); if (!this.dataset.ready) { var error = this.querySelector('.form-error'); error.textContent = error.dataset.message; }">
           <label>
             Name
-            <input type="text" name="name" placeholder="Your name" required>
+            <input type="text" name="name" placeholder="Your name" autocomplete="name" required>
           </label>
           <label>
             Email
-            <input type="email" name="email" placeholder="you@example.com" required>
+            <input type="email" name="email" placeholder="you@example.com" autocomplete="email" required>
           </label>
           <label>
-            Dog's name
+            <span>Dog's name <span class="optional">(optional)</span></span>
             <input type="text" name="dog" placeholder="Biscuit">
           </label>
           <div class="photo-field">
             <label>
               <span>Photo of your dog <span class="optional">(optional)</span></span>
-              <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" aria-describedby="photo-help">
+              <input type="file" name="photo" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" aria-describedby="photo-help">
             </label>
             <p id="photo-help" class="field-help">JPEG, PNG or WebP, up to 20&nbsp;MB. We'll shrink it and remove location data before it's sent.</p>
             <p class="photo-status" role="status" aria-live="polite"></p>
@@ -136,13 +141,16 @@
               </div>
             </div>
           </div>
-          <label>
-            Message
-            <textarea name="message" rows="4" placeholder="Breed, age, and the days and times you need walks"></textarea>
-          </label>
+          <div class="field">
+            <label>
+              <span>Message <span class="optional">(optional)</span></span>
+              <textarea name="message" rows="4" aria-describedby="message-help"></textarea>
+            </label>
+            <p id="message-help" class="field-help">Breed, age, and the days and times you need walks.</p>
+          </div>
           <button type="submit" class="btn btn-primary">Request a walk</button>
           <p class="form-note" role="status" data-message="Thanks! This is a demo form, so nothing was sent."></p>
-          <p class="form-error" role="alert"></p>
+          <p class="form-error" role="alert" data-message="Sorry, the page didn't finish loading, so your booking wasn't sent. Please reload and try again."></p>
         </form>
       </div>
     </section>
