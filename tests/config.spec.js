@@ -80,3 +80,32 @@ test("CI uploads the failed tests' results", () => {
     workflow.indexOf('run: npm test')
   );
 });
+
+test('the Claude Code hook formats an edited file in the repo, and nothing outside it', () => {
+  // Runs the hook's command exactly as .claude/settings.json gives it, with
+  // the JSON Claude Code sends it on stdin.
+  const settings = JSON.parse(fs.readFileSync(path.join(root, '.claude', 'settings.json'), 'utf8'));
+  const entry = settings.hooks.PostToolUse.find((hook) => hook.matcher === 'Edit|Write');
+  const command = entry.hooks[0].command;
+  const runHook = (file) =>
+    execFileSync('bash', ['-c', command], {
+      cwd: os.tmpdir(),
+      env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+      input: JSON.stringify({ tool_name: 'Edit', tool_input: { file_path: file } }),
+    });
+  const unformatted = 'var  a = {b:1}\n';
+
+  const inside = path.join(root, 'tests', `.hook-check-${process.pid}.js`);
+  const outside = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'pawsome-hook-')), 'other.js');
+  try {
+    fs.writeFileSync(inside, unformatted);
+    fs.writeFileSync(outside, unformatted);
+    runHook(inside);
+    runHook(outside);
+    expect(fs.readFileSync(inside, 'utf8')).toBe('var a = { b: 1 };\n');
+    expect(fs.readFileSync(outside, 'utf8')).toBe(unformatted);
+  } finally {
+    fs.rmSync(inside, { force: true });
+    fs.rmSync(path.dirname(outside), { recursive: true, force: true });
+  }
+});
