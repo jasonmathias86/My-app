@@ -15,7 +15,8 @@
       var theme;
       try { theme = localStorage.getItem('theme'); } catch (e) {}
       if (theme !== 'light' && theme !== 'dark') {
-        theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        theme = dark ? 'dark' : 'light';
       }
       document.documentElement.setAttribute('data-theme', theme);
     })();
@@ -59,6 +60,12 @@
           </span>
         </span>
       </button>
+      <!-- Report the switch's state to screen readers from the first paint, to
+           match how it looks; js/app.js keeps it in sync after that. -->
+      <script>
+        document.querySelector('.theme-toggle').setAttribute('aria-checked',
+          String(document.documentElement.getAttribute('data-theme') === 'dark'));
+      </script>
     </div>
   </header>
 
