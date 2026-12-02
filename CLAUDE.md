@@ -3,6 +3,10 @@
 Guidance for Claude Code (and anyone else) working in this repo. The README
 covers how things work; this file covers how to change them.
 
+## README.md
+
+See @README.md for the project overview.
+
 ## What this is
 
 Pawsome: a one-page dog-walking site in plain HTML, CSS and JavaScript.
