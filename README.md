@@ -69,7 +69,24 @@ original is uploaded unchanged. A small JPEG or PNG is always
 re-encoded, even if that makes it a little larger, because that's what strips
 its metadata.
 
-The form is still a demo and sends nothing. To connect it, add the `fetch` call
-marked in the submit handler. The server must still check the type and size of
-uploads, because browser checks can be bypassed. For server-side conversion, use
+The form is still a demo and sends nothing. To connect it, fill in
+`sendBooking` in `js/photo-upload.js`; its comment shows the `fetch` call. The
+server must still check the type and size of uploads, because browser checks
+can be bypassed. For server-side conversion, use
 [`sharp`](https://sharp.pixelplumbing.com/) in Node.
+
+## Tests
+
+The booking form has browser tests in `tests/`, run with
+[Playwright](https://playwright.dev/) in Chromium. They open `index.html`
+straight from disk, so no server is needed, and they make their test images on
+the fly. The site itself still has no build step; npm is only used for the
+tests.
+
+```sh
+npm install
+npx playwright install chromium   # first time only
+npm test
+```
+
+GitHub Actions runs them on every pull request and on pushes to `main`.
