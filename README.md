@@ -32,20 +32,28 @@ to Georgia and the system font.
 
 ## Palette and contrast (WCAG 2.1)
 
-| Token | Light | Dark |
-|---|---|---|
-| `--color-bg` | `#f8fafc` | `#0b1120` |
-| `--color-surface` | `#ffffff` | `#151e2f` |
-| `--color-text` | `#0f172a` (17.1:1) | `#e2e8f0` (15.3:1) |
-| `--color-text-muted` | `#475569` (7.2:1) | `#94a3b8` (7.3:1) |
-| `--color-primary` | `#0f766e` teal (5.2:1) | `#2dd4bf` (10.1:1) |
-| `--color-on-primary` | `#ffffff` (5.5:1) | `#0b1120` (10.1:1) |
-| `--color-error` | `#b91c1c` red (6.2:1) | `#fca5a5` (9.9:1) |
+| Token | Light | Dark | Contrast measured against |
+|---|---|---|---|
+| `--color-bg` | `#f8fafc` | `#0b1120` | (page background) |
+| `--color-surface` | `#ffffff` | `#151e2f` | (cards, header, inputs) |
+| `--color-surface-alt` | `#f1f5f9` | `#111a2b` | (alternate sections, booking form, toggle track) |
+| `--color-border` | `#e2e8f0` (1.2:1) | `#26334a` (1.3:1) | surface; decorative card, header and footer borders only |
+| `--color-border-strong` | `#64748b` (4.3:1+) | `#64748b` (3.5:1+) | the lowest of bg, surface and surface-alt |
+| `--color-text` | `#0f172a` (17.1:1) | `#e2e8f0` (15.3:1) | bg |
+| `--color-text-muted` | `#475569` (7.2:1) | `#94a3b8` (7.3:1) | bg |
+| `--color-primary` | `#0f766e` teal (5.2:1) | `#2dd4bf` (10.1:1) | bg |
+| `--color-primary-hover` | `#115e59` (7.6:1) | `#5eead4` (12.7:1) | on-primary text on it |
+| `--color-on-primary` | `#ffffff` (5.5:1) | `#0b1120` (10.1:1) | primary |
+| `--color-primary-soft` | `#ccfbf1` | `#0f3a3a` | (eyebrow badge background) |
+| `--color-on-primary-soft` | `#115e59` (6.7:1) | `#5eead4` (8.4:1) | primary-soft |
+| `--color-focus` | `#0f766e` (5.0:1+) | `#5eead4` (11.8:1+) | bg and surface-alt |
+| `--color-error` | `#b91c1c` red (6.2:1) | `#fca5a5` (9.9:1) | bg |
 
-Ratios are against the page background (button text against the primary
-color). Error text appears in the booking section, on `--color-surface-alt`,
-where it measures 5.9:1 (light) and 9.2:1 (dark). All text meets WCAG AA
-(4.5:1); borders and the toggle track meet the 3:1 UI-component minimum.
+Error text appears in the booking section, on `--color-surface-alt`, where it
+measures 5.9:1 (light) and 9.2:1 (dark). All text meets WCAG AA (4.5:1). Input
+and toggle-track borders (`--color-border-strong`) and the focus ring meet the
+3:1 UI-component minimum; `--color-border` is only for decorative edges, which
+have no contrast requirement.
 
 ## Dog photo upload (WebP)
 

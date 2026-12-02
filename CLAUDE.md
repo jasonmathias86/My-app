@@ -46,7 +46,8 @@ paints: the saved choice from `localStorage`, or else the OS setting.
 changes until the user picks a theme. The CSS has three palettes: light
 (`:root`), dark (`:root[data-theme="dark"]`), and a dark fallback under
 `@media (prefers-color-scheme: dark)` scoped to `:root:not([data-theme])`, which
-only applies when JavaScript is off.
+only applies when JavaScript is off. The switch is hidden then, since it
+can't work without `js/app.js`.
 
 ### Photo pipeline (`js/photo-upload.js`, one IIFE)
 
