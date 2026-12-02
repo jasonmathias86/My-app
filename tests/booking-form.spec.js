@@ -3,8 +3,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { test, expect } = require('@playwright/test');
-const { openForm, fillRequired, submit, uploads, PAGE_URL } = require('./helpers');
+const { test, expect, openForm, fillRequired, submit, uploads, PAGE_URL } = require('./helpers');
 
 const note = '.form-note';
 const THANKS = 'Thanks! This is a demo form, so nothing was sent.';
@@ -41,14 +40,13 @@ test('an empty name blocks the submit', async ({ page }) => {
 });
 
 test('a valid submit shows the thanks note and stays on the page', async ({ page }) => {
-  const errors = await openForm(page);
+  await openForm(page);
   await fillRequired(page);
   await submit(page);
 
   await expect(page.locator(note)).toBeVisible();
   expect(page.url()).toBe(PAGE_URL);
   expect(await uploads(page)).toEqual([null]); // no photo picked
-  expect(errors).toEqual([]);
 });
 
 test('the thanks note hides again when the form is edited', async ({ page }) => {

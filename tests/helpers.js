@@ -6,52 +6,73 @@
 const path = require('path');
 const zlib = require('zlib');
 const { pathToFileURL } = require('url');
-const { expect } = require('@playwright/test');
+const base = require('@playwright/test');
 
+const { expect } = base;
 const PAGE_URL = pathToFileURL(path.join(__dirname, '..', 'index.html')).href;
+
+// Playwright's `test`, plus a check that fails any test whose page threw an
+// uncaught error, so a broken script can't go unnoticed. Specs that open the
+// page import `test` from here.
+const test = base.test.extend({
+  page: async ({ page }, use) => {
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await use(page);
+    expect(errors, 'uncaught errors in the page').toEqual([]);
+  },
+});
 
 // ---------- page setup ----------
 
-// Runs in the page before its scripts: records every photo the form puts in
-// its upload (FormData), so tests can check what would be sent.
+// Runs in the page before its scripts. Keeps every FormData built from the
+// booking form, so uploads() can read what each one finally holds (however
+// the script filled it), and counts the form's submit events.
 function recordUploads() {
-  window.__uploads = [];
-  var set = FormData.prototype.set;
-  FormData.prototype.set = function (key, value, filename) {
-    if (key === 'photo') window.__uploads.push(value);
-    return set.call(this, key, value, filename);
+  window.__formData = [];
+  window.__submits = 0;
+  var NativeFormData = window.FormData;
+  window.FormData = class extends NativeFormData {
+    constructor(form, submitter) {
+      super(form, submitter);
+      if (form && form.classList && form.classList.contains('booking-form')) window.__formData.push(this);
+    }
   };
-  var del = FormData.prototype.delete;
-  FormData.prototype.delete = function (key) {
-    if (key === 'photo') window.__uploads.push(null);
-    return del.call(this, key);
-  };
+  document.addEventListener('submit', function (event) {
+    if (event.target.classList.contains('booking-form')) window.__submits++;
+  }, true);
 }
 
-// Init script: delay image decoding by 400 ms so a test can act while a photo
-// is still converting.
-function slowDecoding() {
-  var delay = function () { return new Promise(function (r) { setTimeout(r, 400); }); };
+// Init script: holds image decoding (createImageBitmap and <img> loads) until
+// the test calls releaseDecoding(page), so a test can act while a photo is
+// still converting without racing a timer. After the release, decoding runs
+// normally.
+function holdDecoding() {
+  var release;
+  var gate = new Promise(function (resolve) { release = resolve; });
+  window.__releaseDecoding = function () { release(); };
   var createImageBitmap = window.createImageBitmap;
   window.createImageBitmap = function () {
     var args = arguments;
-    return delay().then(function () { return createImageBitmap.apply(window, args); });
+    return gate.then(function () { return createImageBitmap.apply(window, args); });
   };
   var src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
   Object.defineProperty(HTMLImageElement.prototype, 'src', {
+    configurable: true,
     get: function () { return src.get.call(this); },
-    set: function (value) { var img = this; setTimeout(function () { src.set.call(img, value); }, 400); },
+    set: function (value) { var img = this; gate.then(function () { src.set.call(img, value); }); },
   });
+}
+
+function releaseDecoding(page) {
+  return page.evaluate(() => window.__releaseDecoding());
 }
 
 // Opens the page with upload recording plus any extra init scripts.
 async function openForm(page, { init = [] } = {}) {
-  const errors = [];
-  page.on('pageerror', (error) => errors.push(error.message));
   await page.addInitScript(recordUploads);
   for (const script of init) await page.addInitScript(script);
   await page.goto(PAGE_URL);
-  return errors;
 }
 
 async function fillRequired(page) {
@@ -61,21 +82,25 @@ async function fillRequired(page) {
 
 // ---------- picking photos ----------
 
-// Picks a file through a DataTransfer, so the file's MIME type is exactly
-// `type` (Playwright's setInputFiles fills in a type from the name).
-async function pickFile(page, { name, type = '', bytes }) {
-  await page.evaluate(([name, type, b64]) => {
-    const data = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+// Picks a file through a DataTransfer, so the file's MIME type is `type` as
+// given (the File constructor only lowercases it), unlike Playwright's
+// setInputFiles, which fills in a type from the name. Pass `bytes`, or `size`
+// for a zero-filled file made in the page (fast for large sizes).
+async function pickFile(page, { name, type = '', bytes, size }) {
+  const b64 = bytes ? Buffer.from(bytes).toString('base64') : null;
+  await page.evaluate(([name, type, b64, size]) => {
+    const data = b64 === null ? new Uint8Array(size) : Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     const transfer = new DataTransfer();
     transfer.items.add(new File([data], name, { type }));
     const input = document.querySelector('input[name=photo]');
     input.files = transfer.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));
-  }, [name, type, Buffer.from(bytes).toString('base64')]);
+  }, [name, type, b64, size]);
 }
 
 // Waits until the picked photo is converted (preview shown) or rejected
-// (error shown). Returns { ok, status, info }.
+// (error shown). Returns { ok, status, info }; info (the preview's name and
+// size line) is null unless the photo was converted.
 async function photoResult(page) {
   await page.waitForFunction(() =>
     !document.querySelector('.photo-preview').hidden ||
@@ -83,27 +108,43 @@ async function photoResult(page) {
   return page.evaluate(() => ({
     ok: !document.querySelector('.photo-preview').hidden,
     status: document.querySelector('.photo-status').textContent,
-    info: document.querySelector('.photo-preview-info').textContent,
+    info: document.querySelector('.photo-preview').hidden ? null
+      : document.querySelector('.photo-preview-info').textContent,
   }));
 }
 
-// Clicks submit and waits for the submit to finish.
+// Clicks submit, checks the form really submitted (the browser blocks an
+// invalid form, and then the button never even gets disabled), and waits for
+// the submit to finish.
 async function submit(page) {
+  const before = await page.evaluate(() => window.__submits);
+  if (typeof before !== 'number') throw new Error('submit() needs a page opened with openForm()');
   await page.click('button[type=submit]');
+  await expect.poll(() => page.evaluate(() => window.__submits),
+    { message: 'the form did not submit (is it valid?)', timeout: 2000 }).toBeGreaterThan(before);
   await expect(page.locator('button[type=submit]')).toBeEnabled();
 }
 
-// What each submit put in the upload: a { name, type, size } per photo, or
-// null where the photo was left out.
-function uploads(page) {
-  return page.evaluate(() => window.__uploads.map((file) =>
-    file && { name: file.name, type: file.type, size: file.size }));
+// The photo in each upload the form built (one per submit that got as far as
+// sending): { name, type, size }, or null for none. Throws if an upload holds
+// more than one photo.
+async function uploads(page) {
+  const sent = await page.evaluate(() => window.__formData.map((data) =>
+    data.getAll('photo').map((file) => ({ name: file.name, type: file.type, size: file.size }))));
+  return sent.map((photos, i) => {
+    if (photos.length > 1) throw new Error(`upload ${i + 1} holds ${photos.length} photos`);
+    return photos[0] || null;
+  });
 }
 
-// The last uploaded photo's bytes, its pixel size, and the RGBA of two pixels.
+// The last upload's photo: its bytes, its pixel size, and the RGBA at each of
+// `points` ([x, y] pairs, which must lie inside the image).
 async function lastUpload(page, points = []) {
   const result = await page.evaluate(async (points) => {
-    const file = window.__uploads[window.__uploads.length - 1];
+    const data = window.__formData[window.__formData.length - 1];
+    const photos = data ? data.getAll('photo') : [];
+    if (photos.length !== 1) throw new Error(photos.length ? 'the upload holds ' + photos.length + ' photos' : 'no photo was uploaded');
+    const file = photos[0];
     const bytes = new Uint8Array(await file.arrayBuffer());
     const bitmap = await createImageBitmap(file);
     const canvas = document.createElement('canvas');
@@ -111,6 +152,11 @@ async function lastUpload(page, points = []) {
     canvas.height = bitmap.height;
     const ctx = canvas.getContext('2d');
     ctx.drawImage(bitmap, 0, 0);
+    for (const [x, y] of points) {
+      if (x < 0 || y < 0 || x >= bitmap.width || y >= bitmap.height) {
+        throw new Error('point ' + x + ',' + y + ' is outside the ' + bitmap.width + '×' + bitmap.height + ' upload');
+      }
+    }
     return {
       b64: btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join('')),
       width: bitmap.width,
@@ -125,6 +171,7 @@ async function lastUpload(page, points = []) {
 
 // Draws a test image in the browser and encodes it. With `transparent`, only
 // a red square in the middle is painted; otherwise the background is green.
+// Throws if the canvas can't encode `type` (it would quietly make a PNG).
 async function makeImage(page, { type, width = 400, height = 300, quality = 0.9, transparent = false }) {
   const b64 = await page.evaluate(async ([type, width, height, quality, transparent]) => {
     const canvas = document.createElement('canvas');
@@ -138,20 +185,36 @@ async function makeImage(page, { type, width = 400, height = 300, quality = 0.9,
     ctx.fillStyle = '#cc3333';
     ctx.fillRect(width / 4, height / 4, width / 2, height / 2);
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+    if (!blob || blob.type !== type) {
+      throw new Error('the canvas cannot encode ' + type + (blob ? ' (it made ' + blob.type + ')' : ''));
+    }
     const bytes = new Uint8Array(await blob.arrayBuffer());
     return btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''));
   }, [type, width, height, quality, transparent]);
   return Buffer.from(b64, 'base64');
 }
 
-// A black-and-white PNG of any size, built in Node. 1-bit pixels of one colour
-// compress to almost nothing, so even 20000×20000 is about 50 KB.
+// CRC-32 as PNG uses it (zlib.crc32 only exists from Node 20.15/22.2).
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+function crc32(bytes) {
+  let c = 0xffffffff;
+  for (const byte of bytes) c = CRC_TABLE[(c ^ byte) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+// An all-black 1-bit greyscale PNG of any size, built in Node. It compresses
+// to almost nothing (20000×20000 is about 50 KB), but the raw rows are built
+// in memory first: about 50 MB at that size.
 function bigPng(width, height) {
   const chunk = (type, data) => {
     const length = Buffer.alloc(4);
     length.writeUInt32BE(data.length);
     const crc = Buffer.alloc(4);
-    crc.writeUInt32BE(zlib.crc32(Buffer.concat([Buffer.from(type), data])) >>> 0);
+    crc.writeUInt32BE(crc32(Buffer.concat([Buffer.from(type), data])));
     return Buffer.concat([length, Buffer.from(type), data, crc]);
   };
   const header = Buffer.alloc(13);
@@ -187,7 +250,9 @@ function withExifOrientation(jpeg, orientation) {
   return Buffer.concat([jpeg.subarray(0, 2), segment, payload, jpeg.subarray(2)]);
 }
 
-// Appends a RIFF chunk to a WebP and fixes up the RIFF size.
+// Appends a RIFF chunk to a WebP and fixes up the RIFF size. The chunk goes
+// after the image data with no VP8X header, so the result isn't a valid
+// extended WebP: it only exercises isMetadataFreeWebP's chunk walk.
 function addWebPChunk(webp, fourcc, data) {
   const header = Buffer.alloc(8);
   header.write(fourcc, 0, 'latin1');
@@ -199,8 +264,11 @@ function addWebPChunk(webp, fourcc, data) {
 }
 
 module.exports = {
+  test,
+  expect,
   PAGE_URL,
-  slowDecoding,
+  holdDecoding,
+  releaseDecoding,
   openForm,
   fillRequired,
   pickFile,
@@ -212,4 +280,5 @@ module.exports = {
   bigPng,
   withExifOrientation,
   addWebPChunk,
+  crc32,
 };

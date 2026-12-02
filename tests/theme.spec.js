@@ -1,7 +1,6 @@
 // The header theme switch.
 
-const { test, expect } = require('@playwright/test');
-const { PAGE_URL } = require('./helpers');
+const { test, expect, PAGE_URL } = require('./helpers');
 
 const thumb = '.theme-toggle-thumb';
 
@@ -109,8 +108,6 @@ test('once the user picks a theme, OS changes no longer override it', async ({ p
 test('with storage blocked, OS changes still do not override the user\'s pick', async ({ page }) => {
   // Private modes and blocked site data make localStorage throw, so the pick
   // can't be saved; it must still hold for this page view.
-  const errors = [];
-  page.on('pageerror', (error) => errors.push(error.message));
   await page.addInitScript(() => {
     const blocked = () => { throw new DOMException('blocked', 'SecurityError'); };
     Storage.prototype.getItem = blocked;
@@ -125,13 +122,10 @@ test('with storage blocked, OS changes still do not override the user\'s pick', 
   await setOsTheme(page, 'light');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(page.locator('.theme-toggle')).toHaveAttribute('aria-checked', 'true');
-  expect(errors).toEqual([]);
 });
 
 test('without matchMedia, the page still works in the light theme', async ({ page }) => {
   // Very old browsers and some embedded webviews have no matchMedia.
-  const errors = [];
-  page.on('pageerror', (error) => errors.push(error.message));
   await page.addInitScript(() => { window.matchMedia = undefined; });
   await page.goto(PAGE_URL);
 
@@ -139,7 +133,6 @@ test('without matchMedia, the page still works in the light theme', async ({ pag
   await expect(page.locator('#year')).toHaveText(String(new Date().getFullYear()));
   await page.locator('.theme-toggle').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  expect(errors).toEqual([]);
 });
 
 test.describe('screen readers in a dark-mode OS', () => {
