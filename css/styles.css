@@ -34,7 +34,7 @@
   --font-body:    "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
 
-/* Dark palette: built from the same slate + blue family as the light theme.
+/* Dark palette: built from the same slate + teal family as the light theme.
    Backgrounds are a deep blue-slate (not pure black) to reduce eye strain,
    and the brand teal is lightened so it keeps contrast on dark surfaces. */
 :root[data-theme="dark"] {
@@ -44,7 +44,7 @@
   --color-surface:       #151e2f;
   --color-surface-alt:   #111a2b;
   --color-border:        #26334a;
-  --color-border-strong: #64748b;
+  --color-border-strong: #64748b;  /* inputs, toggle track: 3.5:1+ (UI needs 3:1) */
 
   --color-text:          #e2e8f0;  /* 15.3:1 on bg */
   --color-text-muted:    #94a3b8;  /*  7.3:1 on bg */
@@ -108,7 +108,18 @@ body {
   .section-alt,
   input,
   textarea,
-  .btn {
+  .btn,
+  .nav a,
+  .brand-mark,
+  .eyebrow,
+  .theme-toggle-track,
+  .photo-preview {
+    transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+  }
+
+  /* Its own rule: a browser that doesn't know this pseudo-element would
+     drop the whole list above. */
+  .form input[type="file"]::file-selector-button {
     transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
   }
 }
@@ -207,6 +218,12 @@ a:hover {
 }
 
 /* ---------- Theme toggle switch ---------- */
+
+/* Without the <head> script (JavaScript off) no theme is set, and the switch
+   could neither show the theme the OS fallback chose nor change it. */
+:root:not([data-theme]) .theme-toggle {
+  display: none;
+}
 
 .theme-toggle {
   flex-shrink: 0;
