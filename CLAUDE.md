@@ -144,8 +144,9 @@ copy and you must update the others:
 
 - Tests check what the form would upload, not network traffic:
   `recordUploads` in `tests/helpers.js` keeps every `FormData` built from the
-  booking form, and `uploads()` / `lastUpload()` read the photo each one
-  finally holds (or `null` for none; more than one is an error).
+  booking form or given a photo, and `uploads()` / `lastUpload()` read the
+  photo each one finally holds (or `null` for none; more than one is an
+  error).
 - Import `test` and `expect` from `./helpers`, not `@playwright/test`: that
   `test` fails any test whose page throws an uncaught error.
 - Use `submit()` for a submit that should go through: it fails if the form

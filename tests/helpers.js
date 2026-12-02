@@ -11,31 +11,51 @@ const base = require('@playwright/test');
 const { expect } = base;
 const PAGE_URL = pathToFileURL(path.join(__dirname, '..', 'index.html')).href;
 
+// Collects the page's uncaught errors. assertNone() fails if there were any.
+function watchPageErrors(page) {
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  return {
+    errors,
+    assertNone: () => expect(errors, 'uncaught errors in the page').toEqual([]),
+  };
+}
+
 // Playwright's `test`, plus a check that fails any test whose page threw an
 // uncaught error, so a broken script can't go unnoticed. Specs that open the
 // page import `test` from here.
 const test = base.test.extend({
   page: async ({ page }, use) => {
-    const errors = [];
-    page.on('pageerror', (error) => errors.push(error.message));
+    const watch = watchPageErrors(page);
     await use(page);
-    expect(errors, 'uncaught errors in the page').toEqual([]);
+    watch.assertNone();
   },
 });
 
 // ---------- page setup ----------
 
-// Runs in the page before its scripts. Keeps every FormData built from the
-// booking form, so uploads() can read what each one finally holds (however
-// the script filled it), and counts the form's submit events.
+// Runs in the page before its scripts. Keeps every FormData that could be
+// an upload: each one built from the booking form, and any other that gets a
+// photo put in it (a regression could build its own and add the original).
+// uploads() then reads what each finally holds. Also counts the form's
+// submit events.
 function recordUploads() {
   window.__formData = [];
   window.__submits = 0;
   var NativeFormData = window.FormData;
+  var keep = function (data) { if (window.__formData.indexOf(data) === -1) window.__formData.push(data); };
   window.FormData = class extends NativeFormData {
     constructor(form, submitter) {
       super(form, submitter);
-      if (form && form.classList && form.classList.contains('booking-form')) window.__formData.push(this);
+      if (form && form.classList && form.classList.contains('booking-form')) keep(this);
+    }
+    set(key, ...rest) {
+      if (key === 'photo') keep(this);
+      return super.set(key, ...rest);
+    }
+    append(key, ...rest) {
+      if (key === 'photo') keep(this);
+      return super.append(key, ...rest);
     }
   };
   document.addEventListener('submit', function (event) {
@@ -65,7 +85,10 @@ function holdDecoding() {
 }
 
 function releaseDecoding(page) {
-  return page.evaluate(() => window.__releaseDecoding());
+  return page.evaluate(() => {
+    if (!window.__releaseDecoding) throw new Error('releaseDecoding() needs the holdDecoding init script');
+    window.__releaseDecoding();
+  });
 }
 
 // Opens the page with upload recording plus any extra init scripts.
@@ -96,6 +119,13 @@ async function pickFile(page, { name, type = '', bytes, size }) {
     input.files = transfer.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));
   }, [name, type, b64, size]);
+}
+
+// Makes a JPEG in the page (makeImage options) and picks it. Returns its bytes.
+async function pickJpeg(page, name = 'dog.jpg', options = {}) {
+  const jpeg = await makeImage(page, { type: 'image/jpeg', ...options });
+  await pickFile(page, { name, type: 'image/jpeg', bytes: jpeg });
+  return jpeg;
 }
 
 // Waits until the picked photo is converted (preview shown) or rejected
@@ -142,7 +172,8 @@ async function uploads(page) {
 async function lastUpload(page, points = []) {
   const result = await page.evaluate(async (points) => {
     const data = window.__formData[window.__formData.length - 1];
-    const photos = data ? data.getAll('photo') : [];
+    if (!data) throw new Error('no upload was built (did a submit get as far as sending?)');
+    const photos = data.getAll('photo');
     if (photos.length !== 1) throw new Error(photos.length ? 'the upload holds ' + photos.length + ' photos' : 'no photo was uploaded');
     const file = photos[0];
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -266,12 +297,14 @@ function addWebPChunk(webp, fourcc, data) {
 module.exports = {
   test,
   expect,
+  watchPageErrors,
   PAGE_URL,
   holdDecoding,
   releaseDecoding,
   openForm,
   fillRequired,
   pickFile,
+  pickJpeg,
   photoResult,
   submit,
   uploads,
