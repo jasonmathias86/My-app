@@ -46,7 +46,8 @@
   function formatBytes(bytes) {
     if (bytes < 1024) return bytes + ' B';
     if (bytes < 1024 * 1024) return Math.round(bytes / 1024) + ' KB';
-    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+    // parseFloat drops a trailing ".0", so 20 MB reads "20 MB", not "20.0 MB".
+    return parseFloat((bytes / (1024 * 1024)).toFixed(1)) + ' MB';
   }
 
   function setStatus(message, isError) {
@@ -147,15 +148,19 @@
       var height = Math.max(1, Math.round(decoded.height * scale));
 
       var canvas = document.createElement('canvas');
-      canvas.width = width;
-      canvas.height = height;
-      var ctx = canvas.getContext('2d');
-      // White background so transparent PNGs don't turn black in the JPEG fallback.
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, width, height);
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(decoded.source, 0, 0, width, height);
-      decoded.release();
+      try {
+        canvas.width = width;
+        canvas.height = height;
+        var ctx = canvas.getContext('2d');
+        // White background so transparent PNGs don't turn black in the JPEG fallback.
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, width, height);
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(decoded.source, 0, 0, width, height);
+      } finally {
+        // Free the decoded image even if drawing fails.
+        decoded.release();
+      }
 
       return canvasToBlob(canvas, 'image/webp', WEBP_QUALITY).then(function (blob) {
         // A browser that can't encode WebP returns a PNG (or null) instead.
@@ -229,7 +234,15 @@
     });
   });
 
+  // Hide the "Thanks!" note once the customer changes anything after submitting.
+  function hideNote() {
+    note.hidden = true;
+  }
+  form.addEventListener('input', hideNote);
+  form.addEventListener('change', hideNote);
+
   removeBtn.addEventListener('click', function () {
+    hideNote();
     clearPhoto();
     setStatus('Photo removed.');
     input.focus();
