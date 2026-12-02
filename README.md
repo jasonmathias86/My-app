@@ -40,10 +40,12 @@ to Georgia and the system font.
 | `--color-text-muted` | `#475569` (7.2:1) | `#94a3b8` (7.3:1) |
 | `--color-primary` | `#0f766e` teal (5.2:1) | `#2dd4bf` (10.1:1) |
 | `--color-on-primary` | `#ffffff` (5.5:1) | `#0b1120` (10.1:1) |
+| `--color-error` | `#b91c1c` red (6.2:1) | `#fca5a5` (9.9:1) |
 
 Ratios are against the page background (button text against the primary
-color). All text meets WCAG AA (4.5:1); borders and the toggle track meet the
-3:1 UI-component minimum.
+color). Error text appears in the booking section, on `--color-surface-alt`,
+where it measures 5.9:1 (light) and 9.2:1 (dark). All text meets WCAG AA
+(4.5:1); borders and the toggle track meet the 3:1 UI-component minimum.
 
 ## Dog photo upload (WebP)
 
@@ -63,11 +65,14 @@ Re-encoding also strips all metadata, including GPS location. A typical 7 MB
 phone photo comes out at about 200 KB. The converted file replaces the
 original in the form data, so only the converted photo is uploaded.
 
-One exception: if the photo is already a still WebP with no EXIF or XMP
-metadata, wasn't resized, and re-encoding wouldn't make it smaller, the
-original is uploaded unchanged. A small JPEG or PNG is always
-re-encoded, even if that makes it a little larger, because that's what strips
-its metadata.
+One exception: if the photo is already a WebP that wasn't resized and that
+re-encoding wouldn't make smaller, the original may be uploaded unchanged. That
+happens only if the file holds nothing but image data: its chunks must all be
+`VP8 `, `VP8L`, `VP8X`, `ALPH` (transparency) or `ICCP` (colour profile), with
+nothing after the end of its RIFF data. Any EXIF, XMP, animation or unknown
+chunk, or extra bytes at the end, and it's re-encoded. A small JPEG or PNG is
+always re-encoded, even if that makes it a little larger, because that's what
+strips its metadata.
 
 The form is still a demo and sends nothing. To connect it, fill in
 `sendBooking` in `js/photo-upload.js`; its comment shows the `fetch` call. The
