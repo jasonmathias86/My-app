@@ -29,6 +29,12 @@ npx playwright test tests/photo-upload.spec.js:15 # one test, by file and line
 There is no linter or formatter. Tests open `index.html` over `file://`; no
 server is needed. CI (`.github/workflows/test.yml`) runs `npm test` on every
 pull request and on pushes to `main`, and must be green before merging.
+To look at the site in a real browser, use the Playwright MCP server from
+`.mcp.json` (pinned, headless, uses the installed Chrome). It blocks `file://`
+pages, and that stays on: allowing them would open every file on the machine
+to it. Serve the folder instead (`python3 -m http.server 8000`) and open
+`http://localhost:8000`. Its snapshots go to `.playwright-mcp/` (ignored).
+
 A failing test keeps a screenshot in `test-results/`, and a failed CI run
 uploads that folder as the `test-results` artifact. Traces are off (they slow
 every test); to debug a failure, run it again with `--trace on`.
