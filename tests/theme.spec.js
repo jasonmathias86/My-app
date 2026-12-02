@@ -126,7 +126,9 @@ test('with nothing saved, the page follows OS theme changes live', async ({ page
 
 test('older Safari (addListener only) still follows OS changes', async ({ page }) => {
   // addEventListener is inherited from EventTarget, so hide it, don't delete it.
-  await page.addInitScript(() => { MediaQueryList.prototype.addEventListener = undefined; });
+  await page.addInitScript(() => {
+    MediaQueryList.prototype.addEventListener = undefined;
+  });
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto(PAGE_URL);
   await setOsTheme(page, 'dark');
@@ -146,7 +148,9 @@ test.describe('with storage blocked', () => {
   // Private modes and blocked site data make localStorage throw.
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {
-      const blocked = () => { throw new DOMException('blocked', 'SecurityError'); };
+      const blocked = () => {
+        throw new DOMException('blocked', 'SecurityError');
+      };
       Storage.prototype.getItem = blocked;
       Storage.prototype.setItem = blocked;
     });
@@ -158,7 +162,7 @@ test.describe('with storage blocked', () => {
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   });
 
-  test('OS changes still do not override the user\'s pick', async ({ page }) => {
+  test("OS changes still do not override the user's pick", async ({ page }) => {
     // The pick can't be saved, but must still hold for this page view.
     await page.emulateMedia({ colorScheme: 'light' });
     await page.goto(PAGE_URL);
@@ -174,7 +178,9 @@ test.describe('with storage blocked', () => {
 
 test('without matchMedia, the page still works in the light theme', async ({ page }) => {
   // Very old browsers and some embedded webviews have no matchMedia.
-  await page.addInitScript(() => { window.matchMedia = undefined; });
+  await page.addInitScript(() => {
+    window.matchMedia = undefined;
+  });
   await page.goto(PAGE_URL);
 
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
@@ -188,7 +194,10 @@ test('without matchMedia, the page still works in the light theme', async ({ pag
 // The switch needs js/app.js to work, and without the <head> script it can't
 // know which theme the no-JS fallback picked, so it's hidden. The CSS
 // fallback must still give dark-mode users the dark palette.
-for (const [colorScheme, background] of [['light', 'rgb(248, 250, 252)'], ['dark', 'rgb(11, 17, 32)']]) {
+for (const [colorScheme, background] of [
+  ['light', 'rgb(248, 250, 252)'],
+  ['dark', 'rgb(11, 17, 32)'],
+]) {
   test.describe(`with JavaScript off in a ${colorScheme}-mode OS`, () => {
     test.use({ javaScriptEnabled: false, colorScheme });
 
@@ -210,46 +219,60 @@ test('changing theme fades every part whose colours change', async ({ page }) =>
   // follows the parent's fade).
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
   await page.goto(PAGE_URL);
-  const snapshot = () => page.evaluate(() => [...document.querySelectorAll('body, body *')].map((el) => {
-    const style = getComputedStyle(el);
-    return {
-      color: style.color,
-      background: style.backgroundColor,
-      border: style.borderTopWidth === '0px' ? null : style.borderTopColor,
-    };
-  }));
+  const snapshot = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('body, body *')].map((el) => {
+        const style = getComputedStyle(el);
+        return {
+          color: style.color,
+          background: style.backgroundColor,
+          border: style.borderTopWidth === '0px' ? null : style.borderTopColor,
+        };
+      })
+    );
   const light = await snapshot();
   await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
   const dark = await snapshot();
   expect(light.length).toBeGreaterThan(50);
 
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  const snaps = await page.evaluate(([light, dark]) => {
-    const elements = [...document.querySelectorAll('body, body *')];
-    const problems = [];
-    elements.forEach((el, i) => {
-      const style = getComputedStyle(el);
-      const properties = style.transitionProperty.split(', ');
-      const durations = style.transitionDuration.split(', ');
-      const fades = (name) => properties.some((p, j) => (p === name || p === 'all') && durations[j % durations.length] !== '0s');
-      const parent = elements.indexOf(el.parentElement);
-      const inheritsColor = parent >= 0 && light[parent].color === light[i].color && dark[parent].color === dark[i].color;
-      const missing = [];
-      if (light[i].color !== dark[i].color && !inheritsColor && !fades('color')) missing.push('color');
-      if (light[i].background !== dark[i].background && !fades('background-color')) missing.push('background-color');
-      if (light[i].border && light[i].border !== dark[i].border && !fades('border-color') && !fades('border-top-color')) {
-        missing.push('border-color');
-      }
-      if (missing.length) {
-        const name = el.tagName.toLowerCase() + [...el.classList].map((c) => '.' + c).join('');
-        problems.push(`${name} snaps its ${missing.join(' and ')}`);
-      }
-    });
-    return [...new Set(problems)];
-  }, [light, dark]);
+  const snaps = await page.evaluate(
+    ([light, dark]) => {
+      const elements = [...document.querySelectorAll('body, body *')];
+      const problems = [];
+      elements.forEach((el, i) => {
+        const style = getComputedStyle(el);
+        const properties = style.transitionProperty.split(', ');
+        const durations = style.transitionDuration.split(', ');
+        const fades = (name) =>
+          properties.some((p, j) => (p === name || p === 'all') && durations[j % durations.length] !== '0s');
+        const parent = elements.indexOf(el.parentElement);
+        const inheritsColor =
+          parent >= 0 && light[parent].color === light[i].color && dark[parent].color === dark[i].color;
+        const missing = [];
+        if (light[i].color !== dark[i].color && !inheritsColor && !fades('color')) missing.push('color');
+        if (light[i].background !== dark[i].background && !fades('background-color')) missing.push('background-color');
+        if (
+          light[i].border &&
+          light[i].border !== dark[i].border &&
+          !fades('border-color') &&
+          !fades('border-top-color')
+        ) {
+          missing.push('border-color');
+        }
+        if (missing.length) {
+          const name = el.tagName.toLowerCase() + [...el.classList].map((c) => '.' + c).join('');
+          problems.push(`${name} snaps its ${missing.join(' and ')}`);
+        }
+      });
+      return [...new Set(problems)];
+    },
+    [light, dark]
+  );
   expect(snaps).toEqual([]);
 
-  const fileButton = await page.locator('input[name=photo]').evaluate((el) =>
-    getComputedStyle(el, '::file-selector-button').transitionProperty);
+  const fileButton = await page
+    .locator('input[name=photo]')
+    .evaluate((el) => getComputedStyle(el, '::file-selector-button').transitionProperty);
   expect(fileButton, '::file-selector-button').toContain('background-color');
 });

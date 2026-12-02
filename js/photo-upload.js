@@ -21,12 +21,12 @@
 
 (function () {
   var MAX_INPUT_BYTES = 20 * 1024 * 1024; // reject originals over 20 MB
-  var MAX_DIMENSION = 1600;               // px, longest side after resizing
+  var MAX_DIMENSION = 1600; // px, longest side after resizing
   var WEBP_QUALITY = 0.82;
   var JPEG_QUALITY = 0.85;
   // Decoding needs width × height × 4 bytes of memory, so a small file with huge
   // dimensions (e.g. a 2 MB 20000×20000 PNG) could still crash a phone's tab.
-  var MAX_PIXELS = 50 * 1000 * 1000;      // ~50 megapixels, about 200 MB decoded
+  var MAX_PIXELS = 50 * 1000 * 1000; // ~50 megapixels, about 200 MB decoded
   var ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
   var ACCEPTED_EXTENSIONS = /\.(jpe?g|png|webp)$/i;
 
@@ -43,11 +43,11 @@
   var formError = form.querySelector('.form-error');
   var submitBtn = form.querySelector('button[type="submit"]');
 
-  var convertedFile = null;  // the converted File, ready to upload
-  var conversion = null;     // Promise for the conversion in progress, if any
+  var convertedFile = null; // the converted File, ready to upload
+  var conversion = null; // Promise for the conversion in progress, if any
   var previewUrl = null;
-  var photoFailed = false;  // the latest pick was rejected or failed to convert (see the submit handler)
-  var submitting = false;    // true while a submit waits on the photo / upload
+  var photoFailed = false; // the latest pick was rejected or failed to convert (see the submit handler)
+  var submitting = false; // true while a submit waits on the photo / upload
 
   // ---------- helpers ----------
 
@@ -111,10 +111,14 @@
               source: bitmap,
               width: bitmap.width,
               height: bitmap.height,
-              release: function () { if (bitmap.close) bitmap.close(); }
+              release: function () {
+                if (bitmap.close) bitmap.close();
+              },
             };
           })
-          .catch(function () { return decodeWithImgElement(file); });
+          .catch(function () {
+            return decodeWithImgElement(file);
+          });
       } catch (e) {
         // Older browsers throw synchronously on the options argument.
       }
@@ -131,7 +135,9 @@
           source: img,
           width: img.naturalWidth,
           height: img.naturalHeight,
-          release: function () { URL.revokeObjectURL(url); }
+          release: function () {
+            URL.revokeObjectURL(url);
+          },
         });
       };
       img.onerror = function () {
@@ -157,24 +163,33 @@
   // header flags, and allows only known chunks, so EXIF, XMP, animation,
   // custom chunks and appended bytes all mean the photo gets re-encoded.
   function isMetadataFreeWebP(file) {
-    return file.arrayBuffer().then(function (buffer) {
-      var view = new DataView(buffer);
-      function tag(offset) {
-        return String.fromCharCode(view.getUint8(offset), view.getUint8(offset + 1),
-          view.getUint8(offset + 2), view.getUint8(offset + 3));
+    return file.arrayBuffer().then(
+      function (buffer) {
+        var view = new DataView(buffer);
+        function tag(offset) {
+          return String.fromCharCode(
+            view.getUint8(offset),
+            view.getUint8(offset + 1),
+            view.getUint8(offset + 2),
+            view.getUint8(offset + 3)
+          );
+        }
+        if (buffer.byteLength < 20 || tag(0) !== 'RIFF' || tag(8) !== 'WEBP') return false;
+        // The RIFF size must cover exactly the rest of the file.
+        if (view.getUint32(4, true) + 8 !== buffer.byteLength) return false;
+        var offset = 12;
+        while (offset < buffer.byteLength) {
+          if (offset + 8 > buffer.byteLength) return false;
+          if (IMAGE_ONLY_CHUNKS.indexOf(tag(offset)) === -1) return false;
+          var size = view.getUint32(offset + 4, true);
+          offset += 8 + size + (size % 2); // chunks are padded to an even length
+        }
+        return offset === buffer.byteLength;
+      },
+      function () {
+        return false;
       }
-      if (buffer.byteLength < 20 || tag(0) !== 'RIFF' || tag(8) !== 'WEBP') return false;
-      // The RIFF size must cover exactly the rest of the file.
-      if (view.getUint32(4, true) + 8 !== buffer.byteLength) return false;
-      var offset = 12;
-      while (offset < buffer.byteLength) {
-        if (offset + 8 > buffer.byteLength) return false;
-        if (IMAGE_ONLY_CHUNKS.indexOf(tag(offset)) === -1) return false;
-        var size = view.getUint32(offset + 4, true);
-        offset += 8 + size + (size % 2); // chunks are padded to an even length
-      }
-      return offset === buffer.byteLength;
-    }, function () { return false; });
+    );
   }
 
   // Some privacy settings (Firefox's resistFingerprinting, Tor Browser) block
@@ -185,7 +200,10 @@
   var canvasCheck = null;
   function canvasReadbackWorks() {
     if (canvasCheck) return canvasCheck;
-    var expected = [[220, 30, 30], [30, 30, 220]]; // a red pixel and a blue pixel
+    var expected = [
+      [220, 30, 30],
+      [30, 30, 220],
+    ]; // a red pixel and a blue pixel
     var canvas = document.createElement('canvas');
     canvas.width = 2;
     canvas.height = 1;
@@ -194,26 +212,30 @@
       ctx.fillStyle = 'rgb(' + rgb.join(',') + ')';
       ctx.fillRect(x, 0, 1, 1);
     });
-    canvasCheck = canvasToBlob(canvas, 'image/png').then(function (blob) {
-      if (!blob) return false;
-      return decodeWithImgElement(blob).then(function (decoded) {
-        var check = document.createElement('canvas');
-        check.width = 2;
-        check.height = 1;
-        var checkCtx = check.getContext('2d');
-        try {
-          checkCtx.drawImage(decoded.source, 0, 0);
-        } finally {
-          decoded.release();
-        }
-        var pixels = checkCtx.getImageData(0, 0, 2, 1).data;
-        return expected.every(function (rgb, x) {
-          return rgb.every(function (value, i) {
-            return Math.abs(pixels[x * 4 + i] - value) <= 16;
+    canvasCheck = canvasToBlob(canvas, 'image/png')
+      .then(function (blob) {
+        if (!blob) return false;
+        return decodeWithImgElement(blob).then(function (decoded) {
+          var check = document.createElement('canvas');
+          check.width = 2;
+          check.height = 1;
+          var checkCtx = check.getContext('2d');
+          try {
+            checkCtx.drawImage(decoded.source, 0, 0);
+          } finally {
+            decoded.release();
+          }
+          var pixels = checkCtx.getImageData(0, 0, 2, 1).data;
+          return expected.every(function (rgb, x) {
+            return rgb.every(function (value, i) {
+              return Math.abs(pixels[x * 4 + i] - value) <= 16;
+            });
           });
         });
+      })
+      .catch(function () {
+        return false;
       });
-    }).catch(function () { return false; });
     return canvasCheck;
   }
 
@@ -221,60 +243,64 @@
   function convertToWebP(file) {
     var resized = false;
 
-    return canvasReadbackWorks().then(function (works) {
-      if (!works) throw new Error('canvas-blocked');
-      return readDimensions(file);
-    }).then(function (size) {
-      if (size.width * size.height > MAX_PIXELS) {
-        var error = new Error('dimensions');
-        error.size = size;
-        throw error;
-      }
-      return decodeImage(file);
-    }).then(function (decoded) {
-      var scale = Math.min(1, MAX_DIMENSION / Math.max(decoded.width, decoded.height));
-      var width = Math.max(1, Math.round(decoded.width * scale));
-      var height = Math.max(1, Math.round(decoded.height * scale));
-      resized = scale < 1;
+    return canvasReadbackWorks()
+      .then(function (works) {
+        if (!works) throw new Error('canvas-blocked');
+        return readDimensions(file);
+      })
+      .then(function (size) {
+        if (size.width * size.height > MAX_PIXELS) {
+          var error = new Error('dimensions');
+          error.size = size;
+          throw error;
+        }
+        return decodeImage(file);
+      })
+      .then(function (decoded) {
+        var scale = Math.min(1, MAX_DIMENSION / Math.max(decoded.width, decoded.height));
+        var width = Math.max(1, Math.round(decoded.width * scale));
+        var height = Math.max(1, Math.round(decoded.height * scale));
+        resized = scale < 1;
 
-      var canvas = document.createElement('canvas');
-      var ctx;
-      try {
-        canvas.width = width;
-        canvas.height = height;
-        ctx = canvas.getContext('2d');
-        ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(decoded.source, 0, 0, width, height);
-      } finally {
-        // Free the decoded image even if drawing fails.
-        decoded.release();
-      }
+        var canvas = document.createElement('canvas');
+        var ctx;
+        try {
+          canvas.width = width;
+          canvas.height = height;
+          ctx = canvas.getContext('2d');
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(decoded.source, 0, 0, width, height);
+        } finally {
+          // Free the decoded image even if drawing fails.
+          decoded.release();
+        }
 
-      return canvasToBlob(canvas, 'image/webp', WEBP_QUALITY).then(function (blob) {
-        // A browser that can't encode WebP returns a PNG (or null) instead.
-        if (blob && blob.type === 'image/webp') return { blob: blob, ext: 'webp' };
-        // JPEG has no transparency: paint white behind the image so
-        // transparent areas don't turn black.
-        ctx.globalCompositeOperation = 'destination-over';
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, width, height);
-        return canvasToBlob(canvas, 'image/jpeg', JPEG_QUALITY).then(function (jpeg) {
-          if (!jpeg) throw new Error('encode');
-          return { blob: jpeg, ext: 'jpg' };
+        return canvasToBlob(canvas, 'image/webp', WEBP_QUALITY).then(function (blob) {
+          // A browser that can't encode WebP returns a PNG (or null) instead.
+          if (blob && blob.type === 'image/webp') return { blob: blob, ext: 'webp' };
+          // JPEG has no transparency: paint white behind the image so
+          // transparent areas don't turn black.
+          ctx.globalCompositeOperation = 'destination-over';
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, width, height);
+          return canvasToBlob(canvas, 'image/jpeg', JPEG_QUALITY).then(function (jpeg) {
+            if (!jpeg) throw new Error('encode');
+            return { blob: jpeg, ext: 'jpg' };
+          });
+        });
+      })
+      .then(function (result) {
+        var name = baseName(file.name) + '.' + result.ext;
+        var converted = new File([result.blob], name, { type: result.blob.type, lastModified: Date.now() });
+        if (resized || converted.size < file.size) return converted;
+
+        // Re-encoding didn't help. Keep the original only if it's a WebP with no
+        // metadata; otherwise the re-encode is still needed to strip it.
+        return isMetadataFreeWebP(file).then(function (clean) {
+          if (!clean) return converted;
+          return new File([file], baseName(file.name) + '.webp', { type: 'image/webp', lastModified: Date.now() });
         });
       });
-    }).then(function (result) {
-      var name = baseName(file.name) + '.' + result.ext;
-      var converted = new File([result.blob], name, { type: result.blob.type, lastModified: Date.now() });
-      if (resized || converted.size < file.size) return converted;
-
-      // Re-encoding didn't help. Keep the original only if it's a WebP with no
-      // metadata; otherwise the re-encode is still needed to strip it.
-      return isMetadataFreeWebP(file).then(function (clean) {
-        if (!clean) return converted;
-        return new File([file], baseName(file.name) + '.webp', { type: 'image/webp', lastModified: Date.now() });
-      });
-    });
   }
 
   // ---------- UI ----------
@@ -295,8 +321,8 @@
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     previewUrl = URL.createObjectURL(converted);
     previewImg.src = previewUrl;
-    previewInfo.textContent = converted.name + ' · ' + formatBytes(converted.size) +
-      ' (was ' + formatBytes(original.size) + ')';
+    previewInfo.textContent =
+      converted.name + ' · ' + formatBytes(converted.size) + ' (was ' + formatBytes(original.size) + ')';
     preview.hidden = false;
   }
 
@@ -323,25 +349,36 @@
     }
 
     setStatus('Preparing your photo…');
-    var thisConversion = conversion = convertToWebP(file).then(function (converted) {
-      if (conversion !== thisConversion) return; // a newer pick replaced this one
-      convertedFile = converted;
-      showPreview(file, converted);
-      setStatus('');
-    }).catch(function (error) {
-      if (conversion !== thisConversion) return;
-      clearPhoto();
-      photoFailed = true;
-      if (error.message === 'canvas-blocked') {
-        setStatus("Your browser's privacy settings stop us preparing photos here. " +
-          'You can send the booking without one, or try another browser.', true);
-      } else if (error.message === 'dimensions') {
-        setStatus('That photo is too big to process (' + error.size.width + ' × ' +
-          error.size.height + ' pixels). Please choose a smaller one.', true);
-      } else {
-        setStatus("We couldn't read that photo. Please try a different one.", true);
-      }
-    });
+    var thisConversion = (conversion = convertToWebP(file)
+      .then(function (converted) {
+        if (conversion !== thisConversion) return; // a newer pick replaced this one
+        convertedFile = converted;
+        showPreview(file, converted);
+        setStatus('');
+      })
+      .catch(function (error) {
+        if (conversion !== thisConversion) return;
+        clearPhoto();
+        photoFailed = true;
+        if (error.message === 'canvas-blocked') {
+          setStatus(
+            "Your browser's privacy settings stop us preparing photos here. " +
+              'You can send the booking without one, or try another browser.',
+            true
+          );
+        } else if (error.message === 'dimensions') {
+          setStatus(
+            'That photo is too big to process (' +
+              error.size.width +
+              ' × ' +
+              error.size.height +
+              ' pixels). Please choose a smaller one.',
+            true
+          );
+        } else {
+          setStatus("We couldn't read that photo. Please try a different one.", true);
+        }
+      }));
   });
 
   // Hide the "Thanks!" note and any send error once the customer changes
@@ -370,7 +407,8 @@
   // (don't set Content-Type; the browser adds the multipart boundary).
   // Resolving shows "Thanks!"; rejecting shows an error. The submit button
   // stays disabled until the promise settles.
-  function sendBooking(data) { // eslint-disable-line no-unused-vars
+  function sendBooking(data) {
+    // eslint-disable-line no-unused-vars
     return Promise.resolve();
   }
 
@@ -394,30 +432,35 @@
     // form now shows. Only a failure while this submit waits stops it.
     photoFailed = false;
 
-    waitForPhoto().then(function () {
-      if (photoFailed) {
-        // The photo they picked couldn't be used. Don't send the booking without
-        // it behind their back; the status message says what went wrong.
-        input.focus();
-        return;
-      }
-      var data = new FormData(form);
-      // Upload the re-encoded photo (or a verified metadata-free WebP), never
-      // the raw input.
-      if (convertedFile) {
-        data.set('photo', convertedFile, convertedFile.name);
-      } else {
-        data.delete('photo');
-      }
+    waitForPhoto()
+      .then(function () {
+        if (photoFailed) {
+          // The photo they picked couldn't be used. Don't send the booking without
+          // it behind their back; the status message says what went wrong.
+          input.focus();
+          return;
+        }
+        var data = new FormData(form);
+        // Upload the re-encoded photo (or a verified metadata-free WebP), never
+        // the raw input.
+        if (convertedFile) {
+          data.set('photo', convertedFile, convertedFile.name);
+        } else {
+          data.delete('photo');
+        }
 
-      // Setting the text (rather than un-hiding the element) is what makes
-      // screen readers announce it.
-      return sendBooking(data).then(function () {
-        note.textContent = note.dataset.message;
-      }, function () {
-        formError.textContent = "We couldn't send your booking. Please try again in a moment.";
-      });
-    }).then(done, done);
+        // Setting the text (rather than un-hiding the element) is what makes
+        // screen readers announce it.
+        return sendBooking(data).then(
+          function () {
+            note.textContent = note.dataset.message;
+          },
+          function () {
+            formError.textContent = "We couldn't send your booking. Please try again in a moment.";
+          }
+        );
+      })
+      .then(done, done);
 
     function done() {
       submitting = false;

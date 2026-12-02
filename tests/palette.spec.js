@@ -42,9 +42,11 @@ function palettes(css = read('css', 'styles.css')) {
 
 // Just the --color-* tokens of a palette: { name: value }.
 function colours(palette) {
-  return Object.fromEntries(Object.entries(palette)
-    .filter(([name]) => name.startsWith('--color-'))
-    .map(([name, { value }]) => [name, value.toLowerCase()]));
+  return Object.fromEntries(
+    Object.entries(palette)
+      .filter(([name]) => name.startsWith('--color-'))
+      .map(([name, { value }]) => [name, value.toLowerCase()])
+  );
 }
 
 // ---------- contrast ----------
@@ -72,12 +74,12 @@ const UI = 3;
 const PAIRS = [
   ['--color-text', ['--color-bg', '--color-surface', '--color-surface-alt'], TEXT],
   ['--color-text-muted', ['--color-bg', '--color-surface', '--color-surface-alt'], TEXT],
-  ['--color-primary', ['--color-bg', '--color-surface', '--color-surface-alt'], TEXT],       // links
+  ['--color-primary', ['--color-bg', '--color-surface', '--color-surface-alt'], TEXT], // links
   ['--color-primary-hover', ['--color-bg', '--color-surface', '--color-surface-alt'], TEXT], // hovered links
-  ['--color-on-primary', ['--color-primary', '--color-primary-hover'], TEXT],                // button text
-  ['--color-on-primary-soft', ['--color-primary-soft'], TEXT],                               // eyebrow badge
+  ['--color-on-primary', ['--color-primary', '--color-primary-hover'], TEXT], // button text
+  ['--color-on-primary-soft', ['--color-primary-soft'], TEXT], // eyebrow badge
   ['--color-error', ['--color-bg', '--color-surface-alt'], TEXT],
-  ['--color-border-strong', ['--color-bg', '--color-surface', '--color-surface-alt'], UI],   // inputs, switch track
+  ['--color-border-strong', ['--color-bg', '--color-surface', '--color-surface-alt'], UI], // inputs, switch track
   ['--color-focus', ['--color-bg', '--color-surface', '--color-surface-alt'], UI],
 ];
 
@@ -98,7 +100,10 @@ const MEASURED_AGAINST = {
 
 const lowest = (theme, token, against) => Math.min(...against.map((other) => contrast(theme[token], theme[other])));
 const round = (ratio) => Math.round(ratio * 10) / 10;
-const ratioIn = (text) => { const m = /([\d.]+):1/.exec(text); return m ? Number(m[1]) : null; };
+const ratioIn = (text) => {
+  const m = /([\d.]+):1/.exec(text);
+  return m ? Number(m[1]) : null;
+};
 
 // The README table rows for --color-* tokens: { name: [lightCell, darkCell] }.
 function readmeRows(readme = read('README.md')) {
@@ -144,7 +149,8 @@ test('outside the palettes, colours come only from the tokens', () => {
   // A hard-coded colour ignores the themes and the contrast checks below.
   let css = read('css', 'styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
   for (const pattern of Object.values(PALETTES)) css = css.replace(pattern, '');
-  const named = /\b(white|black|red|green|blue|gray|grey|silver|yellow|orange|purple|pink|brown|navy|teal|maroon|olive|lime|aqua|cyan|magenta|fuchsia)\b/i;
+  const named =
+    /\b(white|black|red|green|blue|gray|grey|silver|yellow|orange|purple|pink|brown|navy|teal|maroon|olive|lime|aqua|cyan|magenta|fuchsia)\b/i;
   for (const [, property, value] of css.matchAll(/([\w-]+)\s*:\s*([^;{}]+);/g)) {
     if (!/color|background|border|outline|fill|stroke|shadow/.test(property)) continue;
     expect(value, `${property}: ${value}`).not.toMatch(/#[0-9a-f]{3,8}\b|\b(rgba?|hsla?)\(/i);

@@ -2,8 +2,23 @@
 // form uploads.
 
 const {
-  test, expect, openForm, fillRequired, pickFile, pickJpeg, photoResult, submit, uploads, lastUpload,
-  makeImage, bigPng, withExifOrientation, addWebPChunk, holdDecoding, releaseDecoding, crc32,
+  test,
+  expect,
+  openForm,
+  fillRequired,
+  pickFile,
+  pickJpeg,
+  photoResult,
+  submit,
+  uploads,
+  lastUpload,
+  makeImage,
+  bigPng,
+  withExifOrientation,
+  addWebPChunk,
+  holdDecoding,
+  releaseDecoding,
+  crc32,
 } = require('./helpers');
 
 const status = '.photo-status';
@@ -119,7 +134,7 @@ test.describe('conversion', () => {
     expect(upload.bytes.includes('GPS')).toBe(false);
   });
 
-  test('a PNG\'s text metadata (with GPS) is removed', async ({ page }) => {
+  test("a PNG's text metadata (with GPS) is removed", async ({ page }) => {
     await openForm(page);
     const png = withPngText(await makeImage(page, { type: 'image/png' }), 'Location', 'GPS 51.5,-0.1');
     expect(png.includes('GPS 51.5')).toBe(true);
@@ -135,36 +150,47 @@ test.describe('conversion', () => {
     const png = await makeImage(page, { type: 'image/png', transparent: true });
     await pickFile(page, { name: 'clear.png', type: 'image/png', bytes: png });
 
-    const upload = await convertAndUpload(page, [[2, 2], [200, 150]]);
+    const upload = await convertAndUpload(page, [
+      [2, 2],
+      [200, 150],
+    ]);
     expect((await uploads(page))[0]).toMatchObject({ name: 'clear.webp', type: 'image/webp' });
-    expect(upload.pixels[0][3]).toBe(0);   // corner: transparent
+    expect(upload.pixels[0][3]).toBe(0); // corner: transparent
     expect(upload.pixels[1][3]).toBe(255); // centre: the red square
   });
 
-  for (const [label, result] of [['gives a PNG (Safari)', 'png'], ['gives nothing', 'null']]) {
+  for (const [label, result] of [
+    ['gives a PNG (Safari)', 'png'],
+    ['gives nothing', 'null'],
+  ]) {
     test(`if the WebP encoder ${label}, it falls back to JPEG on white`, async ({ page }) => {
       await openForm(page, { init: [noWebPEncoder(result)] });
       const png = await makeImage(page, { type: 'image/png', transparent: true });
       await pickFile(page, { name: 'clear.png', type: 'image/png', bytes: png });
 
-      const upload = await convertAndUpload(page, [[2, 2], [200, 150]]);
+      const upload = await convertAndUpload(page, [
+        [2, 2],
+        [200, 150],
+      ]);
       expect((await uploads(page))[0]).toMatchObject({ name: 'clear.jpg', type: 'image/jpeg' });
       expect(upload.pixels[0].slice(0, 3).every((v) => v > 245)).toBe(true); // corner: white
-      expect(upload.pixels[1][0]).toBeGreaterThan(180);                      // centre: still red
+      expect(upload.pixels[1][0]).toBeGreaterThan(180); // centre: still red
       expect(upload.pixels[1][1]).toBeLessThan(90);
     });
   }
 
   test('if createImageBitmap fails, the photo is decoded with an <img> instead', async ({ page }) => {
     await openForm(page, {
-      init: [() => {
-        // Fail the script's call (it passes options); leave the helpers' alone.
-        const createImageBitmap = window.createImageBitmap;
-        window.createImageBitmap = function (source, options) {
-          if (options) return Promise.reject(new Error('not supported'));
-          return createImageBitmap.call(window, source);
-        };
-      }],
+      init: [
+        () => {
+          // Fail the script's call (it passes options); leave the helpers' alone.
+          const createImageBitmap = window.createImageBitmap;
+          window.createImageBitmap = function (source, options) {
+            if (options) return Promise.reject(new Error('not supported'));
+            return createImageBitmap.call(window, source);
+          };
+        },
+      ],
     });
     await pickJpeg(page, 'dog.jpg', { width: 400, height: 300 });
 
@@ -265,12 +291,12 @@ test.describe('file checks', () => {
     ['image/jpeg', 'dog.jpg'],
     ['image/jpg', 'dog.jpg'],
     ['image/pjpeg', 'dog.jpg'],
-    ['', 'dog.jpg'],                         // some Android pickers give no type
+    ['', 'dog.jpg'], // some Android pickers give no type
     ['', 'dog.jpeg'],
     ['', 'DOG.JPG'],
     ['', 'dog.png'],
     ['', 'dog.webp'],
-    ['', 'dog'],                             // no type, no extension: decoding decides
+    ['', 'dog'], // no type, no extension: decoding decides
     ['application/octet-stream', 'dog.jpg'],
   ];
   for (const [type, name] of accepted) {
@@ -314,23 +340,30 @@ test.describe('file checks', () => {
 
   test('rejects images over 50 megapixels without decoding them', async ({ page }) => {
     await openForm(page, {
-      init: [() => {
-        window.__decodes = 0;
-        const createImageBitmap = window.createImageBitmap;
-        window.createImageBitmap = function () { window.__decodes++; return createImageBitmap.apply(window, arguments); };
-      }],
+      init: [
+        () => {
+          window.__decodes = 0;
+          const createImageBitmap = window.createImageBitmap;
+          window.createImageBitmap = function () {
+            window.__decodes++;
+            return createImageBitmap.apply(window, arguments);
+          };
+        },
+      ],
     });
     await pickFile(page, { name: 'huge.png', type: 'image/png', bytes: bigPng(20000, 20000) });
-    expect((await photoResult(page)).status)
-      .toBe('That photo is too big to process (20000 × 20000 pixels). Please choose a smaller one.');
+    expect((await photoResult(page)).status).toBe(
+      'That photo is too big to process (20000 × 20000 pixels). Please choose a smaller one.'
+    );
     expect(await page.evaluate(() => window.__decodes)).toBe(0);
   });
 
   test('rejects images just over 50 megapixels', async ({ page }) => {
     await openForm(page);
     await pickFile(page, { name: 'big.png', type: 'image/png', bytes: bigPng(7100, 7100) }); // 50.4 MP
-    expect((await photoResult(page)).status)
-      .toBe('That photo is too big to process (7100 × 7100 pixels). Please choose a smaller one.');
+    expect((await photoResult(page)).status).toBe(
+      'That photo is too big to process (7100 × 7100 pixels). Please choose a smaller one.'
+    );
   });
 
   test('accepts images just under 50 megapixels', async ({ page }) => {
@@ -339,7 +372,7 @@ test.describe('file checks', () => {
     expect((await photoResult(page)).ok).toBe(true);
   });
 
-  test('explains when a file can\'t be read', async ({ page }) => {
+  test("explains when a file can't be read", async ({ page }) => {
     await openForm(page);
     await pickFile(page, { name: 'dog.jpg', type: 'image/jpeg', bytes: Buffer.from('not an image') });
     expect((await photoResult(page)).status).toBe("We couldn't read that photo. Please try a different one.");
@@ -382,12 +415,24 @@ test.describe('submitting', () => {
   // Each case: what is picked before the submit, what (if anything) is picked
   // while it waits, and the message that stops the booking.
   for (const [label, first, second, message] of [
-    ['the photo fails', { name: 'huge.png', type: 'image/png', bytes: bigPng(20000, 20000) }, null,
-      'That photo is too big to process (20000 × 20000 pixels). Please choose a smaller one.'],
-    ['a wrong-type photo is picked', 'jpeg', { name: 'dog.gif', type: 'image/gif', bytes: Buffer.from('GIF89a') },
-      'Please choose a JPEG, PNG or WebP photo.'],
-    ['a too-large photo is picked', 'jpeg', { name: 'big.jpg', type: 'image/jpeg', size: 21 * 1024 * 1024 },
-      'That photo is over 20 MB. Please choose a smaller one.'],
+    [
+      'the photo fails',
+      { name: 'huge.png', type: 'image/png', bytes: bigPng(20000, 20000) },
+      null,
+      'That photo is too big to process (20000 × 20000 pixels). Please choose a smaller one.',
+    ],
+    [
+      'a wrong-type photo is picked',
+      'jpeg',
+      { name: 'dog.gif', type: 'image/gif', bytes: Buffer.from('GIF89a') },
+      'Please choose a JPEG, PNG or WebP photo.',
+    ],
+    [
+      'a too-large photo is picked',
+      'jpeg',
+      { name: 'big.jpg', type: 'image/jpeg', size: 21 * 1024 * 1024 },
+      'That photo is over 20 MB. Please choose a smaller one.',
+    ],
   ]) {
     test(`if ${label} while a submit waits, the booking is not sent`, async ({ page }) => {
       await openForm(page, { init: [holdDecoding] });
@@ -433,14 +478,16 @@ test.describe('browser restrictions', () => {
   test('a privacy-blocked canvas rejects the photo instead of uploading a blank one', async ({ page }) => {
     // Firefox resistFingerprinting / Tor Browser: canvas exports come back white.
     await openForm(page, {
-      init: [() => {
-        const getImageData = CanvasRenderingContext2D.prototype.getImageData;
-        CanvasRenderingContext2D.prototype.getImageData = function (...args) {
-          const data = getImageData.apply(this, args);
-          data.data.fill(255);
-          return data;
-        };
-      }],
+      init: [
+        () => {
+          const getImageData = CanvasRenderingContext2D.prototype.getImageData;
+          CanvasRenderingContext2D.prototype.getImageData = function (...args) {
+            const data = getImageData.apply(this, args);
+            data.data.fill(255);
+            return data;
+          };
+        },
+      ],
     });
     await pickJpeg(page);
     const result = await photoResult(page);
@@ -455,14 +502,16 @@ test.describe('browser restrictions', () => {
 
   test('the canvas check runs once per page, not once per photo', async ({ page }) => {
     await openForm(page, {
-      init: [() => {
-        window.__canvasChecks = 0;
-        const toBlob = HTMLCanvasElement.prototype.toBlob;
-        HTMLCanvasElement.prototype.toBlob = function (...args) {
-          if (this.width === 2 && this.height === 1) window.__canvasChecks++;
-          return toBlob.apply(this, args);
-        };
-      }],
+      init: [
+        () => {
+          window.__canvasChecks = 0;
+          const toBlob = HTMLCanvasElement.prototype.toBlob;
+          HTMLCanvasElement.prototype.toBlob = function (...args) {
+            if (this.width === 2 && this.height === 1) window.__canvasChecks++;
+            return toBlob.apply(this, args);
+          };
+        },
+      ],
     });
     await pickJpeg(page, 'one.jpg');
     expect((await photoResult(page)).ok).toBe(true);
@@ -473,16 +522,18 @@ test.describe('browser restrictions', () => {
 
   test('small fingerprinting noise on the canvas is tolerated', async ({ page }) => {
     await openForm(page, {
-      init: [() => {
-        const getImageData = CanvasRenderingContext2D.prototype.getImageData;
-        CanvasRenderingContext2D.prototype.getImageData = function (...args) {
-          const data = getImageData.apply(this, args);
-          for (let i = 0; i < data.data.length; i++) {
-            if (i % 4 !== 3) data.data[i] = Math.max(0, Math.min(255, data.data[i] + (i % 2 ? 6 : -6)));
-          }
-          return data;
-        };
-      }],
+      init: [
+        () => {
+          const getImageData = CanvasRenderingContext2D.prototype.getImageData;
+          CanvasRenderingContext2D.prototype.getImageData = function (...args) {
+            const data = getImageData.apply(this, args);
+            for (let i = 0; i < data.data.length; i++) {
+              if (i % 4 !== 3) data.data[i] = Math.max(0, Math.min(255, data.data[i] + (i % 2 ? 6 : -6)));
+            }
+            return data;
+          };
+        },
+      ],
     });
     await pickJpeg(page);
     expect((await photoResult(page)).ok).toBe(true);
@@ -490,16 +541,21 @@ test.describe('browser restrictions', () => {
 
   test('the decoded image is freed even if drawing it fails', async ({ page }) => {
     await openForm(page, {
-      init: [() => {
-        window.__closed = 0;
-        const close = ImageBitmap.prototype.close;
-        ImageBitmap.prototype.close = function () { window.__closed++; return close.call(this); };
-        const drawImage = CanvasRenderingContext2D.prototype.drawImage;
-        CanvasRenderingContext2D.prototype.drawImage = function (...args) {
-          if (this.canvas.width <= 2) return drawImage.apply(this, args); // the canvas check
-          throw new Error('draw failed');
-        };
-      }],
+      init: [
+        () => {
+          window.__closed = 0;
+          const close = ImageBitmap.prototype.close;
+          ImageBitmap.prototype.close = function () {
+            window.__closed++;
+            return close.call(this);
+          };
+          const drawImage = CanvasRenderingContext2D.prototype.drawImage;
+          CanvasRenderingContext2D.prototype.drawImage = function (...args) {
+            if (this.canvas.width <= 2) return drawImage.apply(this, args); // the canvas check
+            throw new Error('draw failed');
+          };
+        },
+      ],
     });
     await pickJpeg(page);
     expect((await photoResult(page)).status).toBe("We couldn't read that photo. Please try a different one.");

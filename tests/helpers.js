@@ -43,7 +43,9 @@ function recordUploads() {
   window.__formData = [];
   window.__submits = 0;
   var NativeFormData = window.FormData;
-  var keep = function (data) { if (window.__formData.indexOf(data) === -1) window.__formData.push(data); };
+  var keep = function (data) {
+    if (window.__formData.indexOf(data) === -1) window.__formData.push(data);
+  };
   window.FormData = class extends NativeFormData {
     constructor(form, submitter) {
       super(form, submitter);
@@ -58,9 +60,13 @@ function recordUploads() {
       return super.append(key, ...rest);
     }
   };
-  document.addEventListener('submit', function (event) {
-    if (event.target.classList.contains('booking-form')) window.__submits++;
-  }, true);
+  document.addEventListener(
+    'submit',
+    function (event) {
+      if (event.target.classList.contains('booking-form')) window.__submits++;
+    },
+    true
+  );
 }
 
 // Init script: holds image decoding (createImageBitmap and <img> loads) until
@@ -69,18 +75,31 @@ function recordUploads() {
 // normally.
 function holdDecoding() {
   var release;
-  var gate = new Promise(function (resolve) { release = resolve; });
-  window.__releaseDecoding = function () { release(); };
+  var gate = new Promise(function (resolve) {
+    release = resolve;
+  });
+  window.__releaseDecoding = function () {
+    release();
+  };
   var createImageBitmap = window.createImageBitmap;
   window.createImageBitmap = function () {
     var args = arguments;
-    return gate.then(function () { return createImageBitmap.apply(window, args); });
+    return gate.then(function () {
+      return createImageBitmap.apply(window, args);
+    });
   };
   var src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
   Object.defineProperty(HTMLImageElement.prototype, 'src', {
     configurable: true,
-    get: function () { return src.get.call(this); },
-    set: function (value) { var img = this; gate.then(function () { src.set.call(img, value); }); },
+    get: function () {
+      return src.get.call(this);
+    },
+    set: function (value) {
+      var img = this;
+      gate.then(function () {
+        src.set.call(img, value);
+      });
+    },
   });
 }
 
@@ -111,14 +130,17 @@ async function fillRequired(page) {
 // for a zero-filled file made in the page (fast for large sizes).
 async function pickFile(page, { name, type = '', bytes, size }) {
   const b64 = bytes ? Buffer.from(bytes).toString('base64') : null;
-  await page.evaluate(([name, type, b64, size]) => {
-    const data = b64 === null ? new Uint8Array(size) : Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-    const transfer = new DataTransfer();
-    transfer.items.add(new File([data], name, { type }));
-    const input = document.querySelector('input[name=photo]');
-    input.files = transfer.files;
-    input.dispatchEvent(new Event('change', { bubbles: true }));
-  }, [name, type, b64, size]);
+  await page.evaluate(
+    ([name, type, b64, size]) => {
+      const data = b64 === null ? new Uint8Array(size) : Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([data], name, { type }));
+      const input = document.querySelector('input[name=photo]');
+      input.files = transfer.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    },
+    [name, type, b64, size]
+  );
 }
 
 // Makes a JPEG in the page (makeImage options) and picks it. Returns its bytes.
@@ -132,13 +154,16 @@ async function pickJpeg(page, name = 'dog.jpg', options = {}) {
 // (error shown). Returns { ok, status, info }; info (the preview's name and
 // size line) is null unless the photo was converted.
 async function photoResult(page) {
-  await page.waitForFunction(() =>
-    !document.querySelector('.photo-preview').hidden ||
-    document.querySelector('.photo-status').classList.contains('is-error'));
+  await page.waitForFunction(
+    () =>
+      !document.querySelector('.photo-preview').hidden ||
+      document.querySelector('.photo-status').classList.contains('is-error')
+  );
   return page.evaluate(() => ({
     ok: !document.querySelector('.photo-preview').hidden,
     status: document.querySelector('.photo-status').textContent,
-    info: document.querySelector('.photo-preview').hidden ? null
+    info: document.querySelector('.photo-preview').hidden
+      ? null
       : document.querySelector('.photo-preview-info').textContent,
   }));
 }
@@ -150,8 +175,12 @@ async function submit(page) {
   const before = await page.evaluate(() => window.__submits);
   if (typeof before !== 'number') throw new Error('submit() needs a page opened with openForm()');
   await page.click('button[type=submit]');
-  await expect.poll(() => page.evaluate(() => window.__submits),
-    { message: 'the form did not submit (is it valid?)', timeout: 2000 }).toBeGreaterThan(before);
+  await expect
+    .poll(() => page.evaluate(() => window.__submits), {
+      message: 'the form did not submit (is it valid?)',
+      timeout: 2000,
+    })
+    .toBeGreaterThan(before);
   await expect(page.locator('button[type=submit]')).toBeEnabled();
 }
 
@@ -159,8 +188,11 @@ async function submit(page) {
 // sending): { name, type, size }, or null for none. Throws if an upload holds
 // more than one photo.
 async function uploads(page) {
-  const sent = await page.evaluate(() => window.__formData.map((data) =>
-    data.getAll('photo').map((file) => ({ name: file.name, type: file.type, size: file.size }))));
+  const sent = await page.evaluate(() =>
+    window.__formData.map((data) =>
+      data.getAll('photo').map((file) => ({ name: file.name, type: file.type, size: file.size }))
+    )
+  );
   return sent.map((photos, i) => {
     if (photos.length > 1) throw new Error(`upload ${i + 1} holds ${photos.length} photos`);
     return photos[0] || null;
@@ -174,7 +206,8 @@ async function lastUpload(page, points = []) {
     const data = window.__formData[window.__formData.length - 1];
     if (!data) throw new Error('no upload was built (did a submit get as far as sending?)');
     const photos = data.getAll('photo');
-    if (photos.length !== 1) throw new Error(photos.length ? 'the upload holds ' + photos.length + ' photos' : 'no photo was uploaded');
+    if (photos.length !== 1)
+      throw new Error(photos.length ? 'the upload holds ' + photos.length + ' photos' : 'no photo was uploaded');
     const file = photos[0];
     const bytes = new Uint8Array(await file.arrayBuffer());
     const bitmap = await createImageBitmap(file);
@@ -204,24 +237,27 @@ async function lastUpload(page, points = []) {
 // a red square in the middle is painted; otherwise the background is green.
 // Throws if the canvas can't encode `type` (it would quietly make a PNG).
 async function makeImage(page, { type, width = 400, height = 300, quality = 0.9, transparent = false }) {
-  const b64 = await page.evaluate(async ([type, width, height, quality, transparent]) => {
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    if (!transparent) {
-      ctx.fillStyle = '#33aa77';
-      ctx.fillRect(0, 0, width, height);
-    }
-    ctx.fillStyle = '#cc3333';
-    ctx.fillRect(width / 4, height / 4, width / 2, height / 2);
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, quality));
-    if (!blob || blob.type !== type) {
-      throw new Error('the canvas cannot encode ' + type + (blob ? ' (it made ' + blob.type + ')' : ''));
-    }
-    const bytes = new Uint8Array(await blob.arrayBuffer());
-    return btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''));
-  }, [type, width, height, quality, transparent]);
+  const b64 = await page.evaluate(
+    async ([type, width, height, quality, transparent]) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!transparent) {
+        ctx.fillStyle = '#33aa77';
+        ctx.fillRect(0, 0, width, height);
+      }
+      ctx.fillStyle = '#cc3333';
+      ctx.fillRect(width / 4, height / 4, width / 2, height / 2);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+      if (!blob || blob.type !== type) {
+        throw new Error('the canvas cannot encode ' + type + (blob ? ' (it made ' + blob.type + ')' : ''));
+      }
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      return btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''));
+    },
+    [type, width, height, quality, transparent]
+  );
   return Buffer.from(b64, 'base64');
 }
 
@@ -266,14 +302,14 @@ function bigPng(width, height) {
 // after a JPEG's start marker.
 function withExifOrientation(jpeg, orientation) {
   const tiff = Buffer.alloc(26);
-  tiff.write('II*\0', 0, 'latin1');  // little-endian TIFF header
-  tiff.writeUInt32LE(8, 4);           // first IFD at offset 8
-  tiff.writeUInt16LE(1, 8);           // one entry
-  tiff.writeUInt16LE(0x0112, 10);     // tag: Orientation
-  tiff.writeUInt16LE(3, 12);          // type: SHORT
-  tiff.writeUInt32LE(1, 14);          // count
+  tiff.write('II*\0', 0, 'latin1'); // little-endian TIFF header
+  tiff.writeUInt32LE(8, 4); // first IFD at offset 8
+  tiff.writeUInt16LE(1, 8); // one entry
+  tiff.writeUInt16LE(0x0112, 10); // tag: Orientation
+  tiff.writeUInt16LE(3, 12); // type: SHORT
+  tiff.writeUInt32LE(1, 14); // count
   tiff.writeUInt16LE(orientation, 18);
-  tiff.writeUInt32LE(0, 22);          // no next IFD
+  tiff.writeUInt32LE(0, 22); // no next IFD
   const payload = Buffer.concat([Buffer.from('Exif\0\0', 'latin1'), tiff, Buffer.from('GPS 51.5,-0.1', 'latin1')]);
   const segment = Buffer.alloc(4);
   segment.writeUInt16BE(0xffe1, 0);

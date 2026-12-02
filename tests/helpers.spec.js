@@ -3,8 +3,22 @@
 
 const base = require('@playwright/test');
 const {
-  test, expect, watchPageErrors, openForm, fillRequired, pickFile, pickJpeg, photoResult, submit,
-  uploads, lastUpload, makeImage, holdDecoding, releaseDecoding, crc32, PAGE_URL,
+  test,
+  expect,
+  watchPageErrors,
+  openForm,
+  fillRequired,
+  pickFile,
+  pickJpeg,
+  photoResult,
+  submit,
+  uploads,
+  lastUpload,
+  makeImage,
+  holdDecoding,
+  releaseDecoding,
+  crc32,
+  PAGE_URL,
 } = require('./helpers');
 
 // Init script: makes the canvas answer a WebP request with `result` instead
@@ -27,13 +41,15 @@ test('uploads() catches an upload that also carries the original photo', async (
   // A regression that adds the raw file next to the converted one would
   // upload its location data; a record of set() calls alone would miss it.
   await openForm(page, {
-    init: [() => {
-      const set = FormData.prototype.set;
-      FormData.prototype.set = function (key, value, filename) {
-        set.call(this, key, value, filename);
-        if (key === 'photo') this.append('photo', document.querySelector('input[name=photo]').files[0]);
-      };
-    }],
+    init: [
+      () => {
+        const set = FormData.prototype.set;
+        FormData.prototype.set = function (key, value, filename) {
+          set.call(this, key, value, filename);
+          if (key === 'photo') this.append('photo', document.querySelector('input[name=photo]').files[0]);
+        };
+      },
+    ],
   });
   await pickJpeg(page);
   expect((await photoResult(page)).ok).toBe(true);
@@ -64,7 +80,7 @@ test('lastUpload() tells "no upload was built" from "no photo was uploaded"', as
   await expect(lastUpload(page)).rejects.toThrow('no photo was uploaded');
 });
 
-test('lastUpload() rejects points on or outside the image\'s edges', async ({ page }) => {
+test("lastUpload() rejects points on or outside the image's edges", async ({ page }) => {
   // A point outside the bitmap would read as a transparent pixel. The upload
   // is 400×300, so x = 400 and y = 300 are just outside it.
   await openForm(page);
@@ -72,7 +88,11 @@ test('lastUpload() rejects points on or outside the image\'s edges', async ({ pa
   expect((await photoResult(page)).ok).toBe(true);
   await fillRequired(page);
   await submit(page);
-  for (const [x, y] of [[400, 0], [0, 300], [-1, 0]]) {
+  for (const [x, y] of [
+    [400, 0],
+    [0, 300],
+    [-1, 0],
+  ]) {
     await expect(lastUpload(page, [[x, y]])).rejects.toThrow(`point ${x},${y} is outside the 400×300 upload`);
   }
   expect((await lastUpload(page, [[399, 299]])).pixels).toHaveLength(1);
@@ -117,9 +137,13 @@ test('holdDecoding() holds both createImageBitmap and <img> loads until released
     canvas.width = canvas.height = 4;
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
     window.__done = { bitmap: false, img: false };
-    createImageBitmap(blob).then(() => { window.__done.bitmap = true; });
+    createImageBitmap(blob).then(() => {
+      window.__done.bitmap = true;
+    });
     const img = new Image();
-    img.onload = () => { window.__done.img = true; };
+    img.onload = () => {
+      window.__done.img = true;
+    };
     img.src = URL.createObjectURL(blob);
   });
   // Proving something didn't happen needs some wait: unheld, a 4×4 image
@@ -166,17 +190,23 @@ test('photoResult() gives no preview info for a rejected photo', async ({ page }
   expect(result.info).toBeNull();
 });
 
-test('pickFile() keeps the given type, even one that doesn\'t match the name', async ({ page }) => {
+test("pickFile() keeps the given type, even one that doesn't match the name", async ({ page }) => {
   // setInputFiles would infer image/jpeg from ".jpg"; the specs rely on
   // generic and empty types reaching the script as given.
   await openForm(page, {
-    init: [() => {
-      window.__picked = [];
-      document.addEventListener('change', (event) => {
-        const file = event.target.files && event.target.files[0];
-        if (file) window.__picked.push({ name: file.name, type: file.type, size: file.size });
-      }, true);
-    }],
+    init: [
+      () => {
+        window.__picked = [];
+        document.addEventListener(
+          'change',
+          (event) => {
+            const file = event.target.files && event.target.files[0];
+            if (file) window.__picked.push({ name: file.name, type: file.type, size: file.size });
+          },
+          true
+        );
+      },
+    ],
   });
   await pickFile(page, { name: 'zeros.jpg', type: 'application/octet-stream', size: 1234 });
   await pickFile(page, { name: 'zeros.jpg', type: '', bytes: Buffer.alloc(10) });
@@ -192,7 +222,11 @@ base.test('watchPageErrors() collects an uncaught page error, and assertNone() f
   const watch = watchPageErrors(page);
   await page.goto(PAGE_URL);
   const error = page.waitForEvent('pageerror');
-  await page.evaluate(() => setTimeout(() => { throw new Error('boom'); }));
+  await page.evaluate(() =>
+    setTimeout(() => {
+      throw new Error('boom');
+    })
+  );
   await error;
   expect(watch.errors).toEqual(['boom']);
   expect(() => watch.assertNone()).toThrow(/boom/);
@@ -203,7 +237,11 @@ test.fail('the test fixture fails a test whose page threw', async ({ page }) => 
   // from the fixture's check after the test.
   await openForm(page);
   const error = page.waitForEvent('pageerror');
-  await page.evaluate(() => setTimeout(() => { throw new Error('boom'); }));
+  await page.evaluate(() =>
+    setTimeout(() => {
+      throw new Error('boom');
+    })
+  );
   expect((await error).message).toBe('boom');
 });
 

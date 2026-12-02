@@ -1,115 +1,123 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Pawsome | Dog Walking in Austin</title>
-  <meta name="description" content="Pawsome is a friendly, reliable dog-walking service in Austin, Texas.">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pawsome | Dog Walking in Austin</title>
+    <meta name="description" content="Pawsome is a friendly, reliable dog-walking service in Austin, Texas." />
 
-  <!--
+    <!--
     Apply the saved/system theme BEFORE the stylesheet paints,
     so dark-mode users never see a flash of the light theme.
   -->
-  <script>
-    (function () {
-      var theme;
-      try { theme = localStorage.getItem('theme'); } catch (e) {}
-      if (theme !== 'light' && theme !== 'dark') {
-        var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-        theme = dark ? 'dark' : 'light';
-      }
-      document.documentElement.setAttribute('data-theme', theme);
-    })();
-  </script>
+    <script>
+      (function () {
+        var theme;
+        try {
+          theme = localStorage.getItem('theme');
+        } catch (e) {}
+        if (theme !== 'light' && theme !== 'dark') {
+          var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          theme = dark ? 'dark' : 'light';
+        }
+        document.documentElement.setAttribute('data-theme', theme);
+      })();
+    </script>
 
-  <!-- Fonts: Merriweather (headings) + Inter (body) from Google Fonts -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Merriweather:wght@700;900&display=swap">
+    <!-- Fonts: Merriweather (headings) + Inter (body) from Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Merriweather:wght@700;900&display=swap"
+    />
 
-  <link rel="stylesheet" href="css/styles.css">
-  <script src="js/app.js" defer></script>
-  <script src="js/photo-upload.js" defer></script>
-</head>
-<body>
-  <header class="site-header">
-    <div class="container header-inner">
-      <a href="#" class="brand">
-        <span class="brand-mark" aria-hidden="true">P</span>
-        Pawsome
-      </a>
+    <link rel="stylesheet" href="css/styles.css" />
+    <script src="js/app.js" defer></script>
+    <script src="js/photo-upload.js" defer></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="#" class="brand">
+          <span class="brand-mark" aria-hidden="true">P</span>
+          Pawsome
+        </a>
 
-      <nav class="nav" aria-label="Main">
-        <a href="#" aria-current="page">Home</a>
-        <a href="#services">Services</a>
-        <a href="#contact">Contact</a>
-      </nav>
+        <nav class="nav" aria-label="Main">
+          <a href="#" aria-current="page">Home</a>
+          <a href="#services">Services</a>
+          <a href="#contact">Contact</a>
+        </nav>
 
-      <button type="button" class="theme-toggle" role="switch" aria-checked="false" aria-label="Dark mode">
-        <span class="theme-toggle-track">
-          <span class="theme-toggle-thumb">
-            <!-- Sun icon (light mode) -->
-            <svg class="icon icon-sun" viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="12" r="4"/>
-              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
-            </svg>
-            <!-- Moon icon (dark mode) -->
-            <svg class="icon icon-moon" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
-            </svg>
+        <button type="button" class="theme-toggle" role="switch" aria-checked="false" aria-label="Dark mode">
+          <span class="theme-toggle-track">
+            <span class="theme-toggle-thumb">
+              <!-- Sun icon (light mode) -->
+              <svg class="icon icon-sun" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="4" />
+                <path
+                  d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"
+                />
+              </svg>
+              <!-- Moon icon (dark mode) -->
+              <svg class="icon icon-moon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+              </svg>
+            </span>
           </span>
-        </span>
-      </button>
-      <!-- Report the switch's state to screen readers from the first paint, to
+        </button>
+        <!-- Report the switch's state to screen readers from the first paint, to
            match how it looks; js/app.js keeps it in sync after that. -->
-      <script>
-        document.querySelector('.theme-toggle').setAttribute('aria-checked',
-          String(document.documentElement.getAttribute('data-theme') === 'dark'));
-      </script>
-    </div>
-  </header>
-
-  <main>
-    <section class="hero">
-      <div class="container">
-        <p class="eyebrow">Dog walking in Austin, TX</p>
-        <h1>Happy dogs, every day.</h1>
-        <p class="lead">
-          Friendly, reliable walks for Austin dogs. We get your pup out for exercise,
-          fresh air and attention while you're busy, so they're happy and tired when you get home.
-        </p>
-        <div class="actions">
-          <a href="#contact" class="btn btn-primary">Book a walk</a>
-          <a href="#services" class="btn btn-secondary">See our services</a>
-        </div>
+        <script>
+          document
+            .querySelector('.theme-toggle')
+            .setAttribute('aria-checked', String(document.documentElement.getAttribute('data-theme') === 'dark'));
+        </script>
       </div>
-    </section>
+    </header>
 
-    <section id="services" class="section">
-      <div class="container">
-        <h2>Our services</h2>
-        <div class="grid">
-          <article class="card">
-            <h3>Daily walks</h3>
-            <p>Regular midday walks that break up your dog's day with exercise, sniffing and fresh air.</p>
-          </article>
-          <article class="card">
-            <h3>Puppy visits</h3>
-            <p>Short check-ins for young pups, with potty breaks, playtime and plenty of attention.</p>
-          </article>
-          <article class="card">
-            <h3>Walk updates</h3>
-            <p>A quick message after every visit, so you always know how your dog's walk went.</p>
-          </article>
+    <main>
+      <section class="hero">
+        <div class="container">
+          <p class="eyebrow">Dog walking in Austin, TX</p>
+          <h1>Happy dogs, every day.</h1>
+          <p class="lead">
+            Friendly, reliable walks for Austin dogs. We get your pup out for exercise, fresh air and attention while
+            you're busy, so they're happy and tired when you get home.
+          </p>
+          <div class="actions">
+            <a href="#contact" class="btn btn-primary">Book a walk</a>
+            <a href="#services" class="btn btn-secondary">See our services</a>
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <section id="contact" class="section section-alt">
-      <div class="container narrow">
-        <h2>Book a walk</h2>
-        <p class="section-intro">Tell us about your dog and when you need walks, and we'll get back to you.</p>
-        <!-- method="post" and the inline preventDefault keep a native submit from
+      <section id="services" class="section">
+        <div class="container">
+          <h2>Our services</h2>
+          <div class="grid">
+            <article class="card">
+              <h3>Daily walks</h3>
+              <p>Regular midday walks that break up your dog's day with exercise, sniffing and fresh air.</p>
+            </article>
+            <article class="card">
+              <h3>Puppy visits</h3>
+              <p>Short check-ins for young pups, with potty breaks, playtime and plenty of attention.</p>
+            </article>
+            <article class="card">
+              <h3>Walk updates</h3>
+              <p>A quick message after every visit, so you always know how your dog's walk went.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="contact" class="section section-alt">
+        <div class="container narrow">
+          <h2>Book a walk</h2>
+          <p class="section-intro">Tell us about your dog and when you need walks, and we'll get back to you.</p>
+          <!-- method="post" and the inline preventDefault keep a native submit from
              putting the customer's details in the URL if js/photo-upload.js fails.
              The script sets data-ready once it handles submits; until then the
              inline handler shows the error's message, so the button still
@@ -120,53 +128,74 @@
              own multipart upload with FormData.
              The note and error are live regions: they stay in the page, empty,
              and get their text when there's something to announce. -->
-        <form class="form booking-form" method="post" onsubmit="event.preventDefault(); if (!this.dataset.ready) { var error = this.querySelector('.form-error'); error.textContent = error.dataset.message; }">
-          <label>
-            Name
-            <input type="text" name="name" placeholder="Your name" autocomplete="name" required>
-          </label>
-          <label>
-            Email
-            <input type="email" name="email" placeholder="you@example.com" autocomplete="email" required>
-          </label>
-          <label>
-            <span>Dog's name <span class="optional">(optional)</span></span>
-            <input type="text" name="dog" placeholder="Biscuit">
-          </label>
-          <div class="photo-field">
+          <form
+            class="form booking-form"
+            method="post"
+            onsubmit="
+              event.preventDefault();
+              if (!this.dataset.ready) {
+                var error = this.querySelector('.form-error');
+                error.textContent = error.dataset.message;
+              }
+            "
+          >
             <label>
-              <span>Photo of your dog <span class="optional">(optional)</span></span>
-              <input type="file" name="photo" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" aria-describedby="photo-help">
+              Name
+              <input type="text" name="name" placeholder="Your name" autocomplete="name" required />
             </label>
-            <p id="photo-help" class="field-help">JPEG, PNG or WebP, up to 20&nbsp;MB. We'll shrink it and remove location data before it's sent.</p>
-            <p class="photo-status" role="status" aria-live="polite"></p>
-            <div class="photo-preview" hidden>
-              <img alt="Preview of your dog's photo" width="96" height="96">
-              <div>
-                <p class="photo-preview-info"></p>
-                <button type="button" class="btn btn-secondary btn-small photo-remove">Remove photo</button>
+            <label>
+              Email
+              <input type="email" name="email" placeholder="you@example.com" autocomplete="email" required />
+            </label>
+            <label>
+              <span>Dog's name <span class="optional">(optional)</span></span>
+              <input type="text" name="dog" placeholder="Biscuit" />
+            </label>
+            <div class="photo-field">
+              <label>
+                <span>Photo of your dog <span class="optional">(optional)</span></span>
+                <input
+                  type="file"
+                  name="photo"
+                  accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+                  aria-describedby="photo-help"
+                />
+              </label>
+              <p id="photo-help" class="field-help">
+                JPEG, PNG or WebP, up to 20&nbsp;MB. We'll shrink it and remove location data before it's sent.
+              </p>
+              <p class="photo-status" role="status" aria-live="polite"></p>
+              <div class="photo-preview" hidden>
+                <img alt="Preview of your dog's photo" width="96" height="96" />
+                <div>
+                  <p class="photo-preview-info"></p>
+                  <button type="button" class="btn btn-secondary btn-small photo-remove">Remove photo</button>
+                </div>
               </div>
             </div>
-          </div>
-          <div class="field">
-            <label>
-              <span>Message <span class="optional">(optional)</span></span>
-              <textarea name="message" rows="4" aria-describedby="message-help"></textarea>
-            </label>
-            <p id="message-help" class="field-help">Breed, age, and the days and times you need walks.</p>
-          </div>
-          <button type="submit" class="btn btn-primary">Request a walk</button>
-          <p class="form-note" role="status" data-message="Thanks! This is a demo form, so nothing was sent."></p>
-          <p class="form-error" role="alert" data-message="Sorry, the page didn't finish loading, so your booking wasn't sent. Please reload and try again."></p>
-        </form>
-      </div>
-    </section>
-  </main>
+            <div class="field">
+              <label>
+                <span>Message <span class="optional">(optional)</span></span>
+                <textarea name="message" rows="4" aria-describedby="message-help"></textarea>
+              </label>
+              <p id="message-help" class="field-help">Breed, age, and the days and times you need walks.</p>
+            </div>
+            <button type="submit" class="btn btn-primary">Request a walk</button>
+            <p class="form-note" role="status" data-message="Thanks! This is a demo form, so nothing was sent."></p>
+            <p
+              class="form-error"
+              role="alert"
+              data-message="Sorry, the page didn't finish loading, so your booking wasn't sent. Please reload and try again."
+            ></p>
+          </form>
+        </div>
+      </section>
+    </main>
 
-  <footer class="site-footer">
-    <div class="container">
-      <p>&copy; <span id="year"></span> Pawsome &middot; Dog walking in Austin, TX</p>
-    </div>
-  </footer>
-</body>
+    <footer class="site-footer">
+      <div class="container">
+        <p>&copy; <span id="year"></span> Pawsome &middot; Dog walking in Austin, TX</p>
+      </div>
+    </footer>
+  </body>
 </html>
