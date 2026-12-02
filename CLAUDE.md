@@ -130,6 +130,10 @@ copy and you must update the others:
 - Text must meet WCAG AA (4.5:1) and UI parts 3:1 in both themes, on the
   background it actually sits on (the booking form is on
   `--color-surface-alt`).
+- `tests/palette.spec.js` enforces these rules: it computes each token's
+  contrast on the backgrounds it's used on (its `PAIRS` table; add a row
+  when a colour is used somewhere new), and checks the README table and the
+  CSS comments give the same ratios.
 - Don't hide a live region (`role="status"`/`role="alert"`) with
   `display: none` or `hidden` while it waits for a message; screen readers may
   not announce text that appears in it. Keep it in the page, empty, and set
