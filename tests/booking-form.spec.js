@@ -5,6 +5,7 @@ const { test, expect } = require('@playwright/test');
 const { openForm, fillRequired, submit, uploads, PAGE_URL } = require('./helpers');
 
 const note = '.form-note';
+const THANKS = 'Thanks! This is a demo form, so nothing was sent.';
 
 test('an empty email blocks the submit', async ({ page }) => {
   await openForm(page);
@@ -63,8 +64,26 @@ test('without the photo script, submit still responds and keeps details out of t
   await fillRequired(page);
   await page.click('button[type=submit]');
 
-  await expect(page.locator(note)).toBeVisible();
+  await expect(page.locator(note)).toHaveText(THANKS);
   expect(page.url()).toBe(PAGE_URL); // no ?name=…&email=…
+});
+
+test('the thanks note and error message stay in the page for screen readers', async ({ page }) => {
+  // Live regions are announced when their text changes. One that is hidden
+  // (display:none or [hidden]) until it has a message may not be announced.
+  await openForm(page);
+  for (const selector of [note, '.form-error']) {
+    const region = page.locator(selector);
+    await expect(region).toHaveText('');
+    expect(await region.evaluate((el) => el.hidden || getComputedStyle(el).display === 'none')).toBe(false);
+  }
+
+  await fillRequired(page);
+  await submit(page);
+  await expect(page.locator(note)).toHaveText(THANKS);
+
+  await page.locator('textarea[name=message]').pressSequentially('x');
+  await expect(page.locator(note)).toHaveText('');
 });
 
 test('the script marks the form ready once it handles submits', async ({ page }) => {

@@ -454,9 +454,12 @@ a:hover {
   font-size: 0.875rem;
 }
 
-/* Keep the empty live region rendered (display:none can stop screen readers
-   announcing text added later), but take it out of the grid so it adds no gap. */
-.photo-status:empty {
+/* Keep empty live regions rendered (display:none or [hidden] can stop screen
+   readers announcing text added later), but take them out of the grid so they
+   add no gap. */
+.photo-status:empty,
+.form-note:empty,
+.form-error:empty {
   position: absolute;
 }
 
