@@ -112,8 +112,18 @@ body {
   .nav a,
   .brand-mark,
   .eyebrow,
+  .theme-toggle,
   .theme-toggle-track,
-  .photo-preview {
+  .lead,
+  .section-intro,
+  .card p,
+  .optional,
+  .field-help,
+  .photo-preview,
+  .photo-preview-info,
+  .form-note,
+  .form-error,
+  .site-footer {
     transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
   }
 
@@ -261,7 +271,7 @@ a:hover {
 
 @media (prefers-reduced-motion: no-preference) {
   .theme-toggle-thumb {
-    transition: transform 0.25s ease, background-color 0.2s ease;
+    transition: transform 0.25s ease, background-color 0.2s ease, color 0.2s ease;
   }
 }
 
