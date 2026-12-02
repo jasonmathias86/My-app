@@ -8,7 +8,13 @@
 // Re-encoding also drops all photo metadata (GPS location, camera details), so
 // a customer's home location never leaves their device.
 //
-// Browsers that can't encode WebP from a canvas fall back to JPEG.
+// Browsers that can't encode WebP from a canvas fall back to JPEG. That
+// includes Safari, which every iPhone browser uses, so expect JPEG uploads from
+// iPhones. Transparency is kept in WebP; the JPEG fallback gets a white
+// background.
+//
+// If a photo is already a WebP with no metadata, isn't resized, and
+// re-encoding wouldn't make it smaller, the original is uploaded as it is.
 //
 // This runs in the browser only. The server should still check the type and
 // size of anything it receives, because a client can send whatever it likes.
@@ -133,8 +139,31 @@
     });
   }
 
+  // True if the file is a still WebP with no EXIF or XMP metadata. Walks the
+  // file's RIFF chunks rather than trusting the VP8X header flags, since a
+  // sloppy writer can include a chunk without setting its flag.
+  function isMetadataFreeWebP(file) {
+    return file.arrayBuffer().then(function (buffer) {
+      var view = new DataView(buffer);
+      function tag(offset) {
+        return String.fromCharCode(view.getUint8(offset), view.getUint8(offset + 1),
+          view.getUint8(offset + 2), view.getUint8(offset + 3));
+      }
+      if (buffer.byteLength < 20 || tag(0) !== 'RIFF' || tag(8) !== 'WEBP') return false;
+      for (var offset = 12; offset + 8 <= buffer.byteLength;) {
+        var chunk = tag(offset);
+        if (chunk === 'EXIF' || chunk === 'XMP ' || chunk === 'ANIM' || chunk === 'ANMF') return false;
+        var size = view.getUint32(offset + 4, true);
+        offset += 8 + size + (size % 2); // chunks are padded to an even length
+      }
+      return true;
+    }, function () { return false; });
+  }
+
   // Returns a Promise<File> holding the resized WebP (or JPEG fallback).
   function convertToWebP(file) {
+    var resized = false;
+
     return readDimensions(file).then(function (size) {
       if (size.width * size.height > MAX_PIXELS) {
         var error = new Error('dimensions');
@@ -146,15 +175,14 @@
       var scale = Math.min(1, MAX_DIMENSION / Math.max(decoded.width, decoded.height));
       var width = Math.max(1, Math.round(decoded.width * scale));
       var height = Math.max(1, Math.round(decoded.height * scale));
+      resized = scale < 1;
 
       var canvas = document.createElement('canvas');
+      var ctx;
       try {
         canvas.width = width;
         canvas.height = height;
-        var ctx = canvas.getContext('2d');
-        // White background so transparent PNGs don't turn black in the JPEG fallback.
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, width, height);
+        ctx = canvas.getContext('2d');
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(decoded.source, 0, 0, width, height);
       } finally {
@@ -165,6 +193,11 @@
       return canvasToBlob(canvas, 'image/webp', WEBP_QUALITY).then(function (blob) {
         // A browser that can't encode WebP returns a PNG (or null) instead.
         if (blob && blob.type === 'image/webp') return { blob: blob, ext: 'webp' };
+        // JPEG has no transparency: paint white behind the image so
+        // transparent areas don't turn black.
+        ctx.globalCompositeOperation = 'destination-over';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, width, height);
         return canvasToBlob(canvas, 'image/jpeg', JPEG_QUALITY).then(function (jpeg) {
           if (!jpeg) throw new Error('encode');
           return { blob: jpeg, ext: 'jpg' };
@@ -172,7 +205,15 @@
       });
     }).then(function (result) {
       var name = baseName(file.name) + '.' + result.ext;
-      return new File([result.blob], name, { type: result.blob.type, lastModified: Date.now() });
+      var converted = new File([result.blob], name, { type: result.blob.type, lastModified: Date.now() });
+      if (resized || converted.size < file.size) return converted;
+
+      // Re-encoding didn't help. Keep the original only if it's a WebP with no
+      // metadata; otherwise the re-encode is still needed to strip it.
+      return isMetadataFreeWebP(file).then(function (clean) {
+        if (!clean) return converted;
+        return new File([file], baseName(file.name) + '.webp', { type: 'image/webp', lastModified: Date.now() });
+      });
     });
   }
 

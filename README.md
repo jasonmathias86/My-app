@@ -54,12 +54,20 @@ build step are needed; it uses `<canvas>`.
 1. Accepts JPEG, PNG or WebP up to 20 MB.
 2. Decodes it with the phone's rotation applied (EXIF orientation).
 3. Scales it so the longest side is at most 1600 px.
-4. Re-encodes it as **WebP** (quality 0.82). A browser that can't encode WebP
-   falls back to JPEG.
+4. Re-encodes it as **WebP** (quality 0.82), keeping any transparency. A
+   browser that can't encode WebP falls back to JPEG (quality 0.85) on a white
+   background. That includes Safari, which every iPhone browser uses, so
+   expect a share of uploads to be JPEG.
 
 Re-encoding also strips all metadata, including GPS location. A typical 7 MB
 phone photo comes out at about 200 KB. The converted file replaces the
-original in the form data, so only the WebP is uploaded.
+original in the form data, so only the converted photo is uploaded.
+
+One exception: if the photo is already a still WebP with no EXIF or XMP
+metadata, wasn't resized, and re-encoding wouldn't make it smaller, the
+original is uploaded unchanged. A small JPEG or PNG is always
+re-encoded, even if that makes it a little larger, because that's what strips
+its metadata.
 
 The form is still a demo and sends nothing. To connect it, add the `fetch` call
 marked in the submit handler. The server must still check the type and size of
