@@ -28,6 +28,12 @@ Tests open `index.html` over `file://`; no server is needed. CI
 (`.github/workflows/test.yml`) runs `npm test` on every pull request and on
 pushes to `main`, and must be green before merging.
 
+## Code style
+
+- Indent with 2 spaces, never tabs, in every file type (HTML, CSS, JS, YAML,
+  Markdown). Continuation lines inside comments may line up with the text
+  above instead.
+
 ## Rules that matter
 
 ### Photo upload privacy
