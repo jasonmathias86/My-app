@@ -1,0 +1,7 @@
+# The palette tests read README.md's contrast table row by row; Prettier
+# would pad its columns.
+README.md
+package-lock.json
+test-results/
+playwright-report/
+.playwright-mcp/

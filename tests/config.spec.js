@@ -21,11 +21,16 @@ test('a failing test leaves a screenshot; a passing one leaves none', async () =
   // and output folder moved to a temporary directory).
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pawsome-config-'));
   try {
-    fs.writeFileSync(path.join(dir, 'playwright.config.js'), `
+    fs.writeFileSync(
+      path.join(dir, 'playwright.config.js'),
+      `
       const config = require(${JSON.stringify(path.join(root, 'playwright.config.js'))});
       module.exports = { ...config, testDir: '.', outputDir: './out', reporter: 'line' };
-    `);
-    fs.writeFileSync(path.join(dir, 'check.spec.js'), `
+    `
+    );
+    fs.writeFileSync(
+      path.join(dir, 'check.spec.js'),
+      `
       const { test, expect } = require('@playwright/test');
       test('fails', async ({ page }) => {
         await page.setContent('<h1>Fails on purpose</h1>');
@@ -34,14 +39,19 @@ test('a failing test leaves a screenshot; a passing one leaves none', async () =
       test('passes', async ({ page }) => {
         await page.setContent('<h1>Passes</h1>');
       });
-    `);
+    `
+    );
     let output = '';
     try {
-      execFileSync(path.join(root, 'node_modules', '.bin', 'playwright'), ['test', '-c', path.join(dir, 'playwright.config.js')], {
-        cwd: dir,
-        env: { ...process.env, NODE_PATH: path.join(root, 'node_modules') },
-        encoding: 'utf8',
-      });
+      execFileSync(
+        path.join(root, 'node_modules', '.bin', 'playwright'),
+        ['test', '-c', path.join(dir, 'playwright.config.js')],
+        {
+          cwd: dir,
+          env: { ...process.env, NODE_PATH: path.join(root, 'node_modules') },
+          encoding: 'utf8',
+        }
+      );
     } catch (error) {
       output = String(error.stdout) + String(error.stderr); // one test fails on purpose
     }
@@ -58,7 +68,7 @@ test('a failing test leaves a screenshot; a passing one leaves none', async () =
   }
 });
 
-test('CI uploads the failed tests\' results', () => {
+test("CI uploads the failed tests' results", () => {
   // Only on failure, so a green run doesn't store anything.
   const workflow = fs.readFileSync(path.join(root, '.github', 'workflows', 'test.yml'), 'utf8');
   const steps = workflow.split(/\n\s+- /);
@@ -66,6 +76,36 @@ test('CI uploads the failed tests\' results', () => {
   expect(upload, 'an upload-artifact step').toBeDefined();
   expect(upload).toMatch(/if: failure\(\)/);
   expect(upload).toMatch(/path: test-results\//);
-  expect(workflow.indexOf('upload-artifact'), 'upload comes after npm test')
-    .toBeGreaterThan(workflow.indexOf('run: npm test'));
+  expect(workflow.indexOf('upload-artifact'), 'upload comes after npm test').toBeGreaterThan(
+    workflow.indexOf('run: npm test')
+  );
+});
+
+test('the Claude Code hook formats an edited file in the repo, and nothing outside it', () => {
+  // Runs the hook's command exactly as .claude/settings.json gives it, with
+  // the JSON Claude Code sends it on stdin.
+  const settings = JSON.parse(fs.readFileSync(path.join(root, '.claude', 'settings.json'), 'utf8'));
+  const entry = settings.hooks.PostToolUse.find((hook) => hook.matcher === 'Edit|Write');
+  const command = entry.hooks[0].command;
+  const runHook = (file) =>
+    execFileSync('bash', ['-c', command], {
+      cwd: os.tmpdir(),
+      env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+      input: JSON.stringify({ tool_name: 'Edit', tool_input: { file_path: file } }),
+    });
+  const unformatted = 'var  a = {b:1}\n';
+
+  const inside = path.join(root, 'tests', `.hook-check-${process.pid}.js`);
+  const outside = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'pawsome-hook-')), 'other.js');
+  try {
+    fs.writeFileSync(inside, unformatted);
+    fs.writeFileSync(outside, unformatted);
+    runHook(inside);
+    runHook(outside);
+    expect(fs.readFileSync(inside, 'utf8')).toBe('var a = { b: 1 };\n');
+    expect(fs.readFileSync(outside, 'utf8')).toBe(unformatted);
+  } finally {
+    fs.rmSync(inside, { force: true });
+    fs.rmSync(path.dirname(outside), { recursive: true, force: true });
+  }
 });

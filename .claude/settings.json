@@ -4,6 +4,8 @@
     "allow": [
       "Bash(npm test)",
       "Bash(npm test *)",
+      "Bash(npm run format)",
+      "Bash(npm run format:check)",
       "Bash(npx playwright test)",
       "Bash(npx playwright test *)",
       "Bash(python3 -m http.server *)",
@@ -29,6 +31,21 @@
       "mcp__playwright__browser_network_requests",
       "mcp__playwright__browser_network_request",
       "mcp__playwright__browser_close"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=$(jq -r '.tool_input.file_path // empty'); case \"$f\" in \"$CLAUDE_PROJECT_DIR\"/*) cd \"$CLAUDE_PROJECT_DIR\" && npx --no-install prettier --write --ignore-unknown -- \"$f\" >/dev/null 2>&1 || true ;; esac",
+            "timeout": 30,
+            "statusMessage": "Formatting with Prettier"
+          }
+        ]
+      }
     ]
   }
 }

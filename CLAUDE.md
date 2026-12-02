@@ -26,7 +26,11 @@ npx playwright test -g "email"                    # tests whose name matches
 npx playwright test tests/photo-upload.spec.js:15 # one test, by file and line
 ```
 
-There is no linter or formatter. Tests open `index.html` over `file://`; no
+Formatting is Prettier (pinned in `package.json`, settings in
+`.prettierrc.json`): `npm run format` rewrites files, `npm run format:check`
+checks them, and CI runs the check. In Claude Code, a hook in
+`.claude/settings.json` formats each file Claude edits. `README.md` is left
+out: the palette tests read its table row by row. There is no linter. Tests open `index.html` over `file://`; no
 server is needed. CI (`.github/workflows/test.yml`) runs `npm test` on every
 pull request and on pushes to `main`, and must be green before merging.
 To look at the site in a real browser, use the Playwright MCP server from
@@ -41,6 +45,8 @@ every test); to debug a failure, run it again with `--trace on`.
 
 ## Code style
 
+- Prettier decides the layout: single quotes in JS and HTML (double in CSS),
+  120-character lines, and trailing commas only where ES5 allows them.
 - Indent with 2 spaces, never tabs, in every file type (HTML, CSS, JS, YAML,
   Markdown). Continuation lines inside comments may line up with the text
   above instead.

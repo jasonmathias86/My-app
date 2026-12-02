@@ -3,9 +3,12 @@
   "private": true,
   "description": "Pawsome dog-walking site. Static, no build step; npm is only used for the tests.",
   "scripts": {
-    "test": "playwright test"
+    "test": "playwright test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "devDependencies": {
-    "@playwright/test": "1.63.0"
+    "@playwright/test": "1.63.0",
+    "prettier": "3.10.1"
   }
 }

@@ -5,7 +5,16 @@ const fs = require('fs');
 const path = require('path');
 const base = require('@playwright/test');
 const {
-  test, expect, openForm, fillRequired, submit, uploads, pickFile, photoResult, makeImage, PAGE_URL,
+  test,
+  expect,
+  openForm,
+  fillRequired,
+  submit,
+  uploads,
+  pickFile,
+  photoResult,
+  makeImage,
+  PAGE_URL,
 } = require('./helpers');
 
 const note = '.form-note';
@@ -123,14 +132,22 @@ test('the live regions stay in the page for screen readers, empty or not', async
   // (itself or by an ancestor) or has no role may not be announced.
   await openForm(page);
   const inPage = (el) => el.checkVisibility({ visibilityProperty: true }) && !el.closest('[aria-hidden="true"]');
-  for (const [selector, role] of [[note, 'status'], [formError, 'alert'], ['.photo-status', 'status']]) {
+  for (const [selector, role] of [
+    [note, 'status'],
+    [formError, 'alert'],
+    ['.photo-status', 'status'],
+  ]) {
     const region = page.locator(selector);
     await expect(region).toHaveAttribute('role', role);
     await expect(region).toHaveText('');
     expect(await region.evaluate(inPage), `${selector} while empty`).toBe(true);
-    await region.evaluate((el) => { el.textContent = 'A message'; });
+    await region.evaluate((el) => {
+      el.textContent = 'A message';
+    });
     expect(await region.evaluate(inPage), `${selector} with a message`).toBe(true);
-    await region.evaluate((el) => { el.textContent = ''; });
+    await region.evaluate((el) => {
+      el.textContent = '';
+    });
     expect(await region.evaluate(inPage), `${selector} cleared again`).toBe(true);
   }
 });
@@ -140,12 +157,14 @@ test('the script marks the form ready once it handles submits', async ({ page })
   await expect(page.locator('form.booking-form')).toHaveAttribute('data-ready', 'true');
 });
 
-test('without the photo script, submit is cancelled and says the booking wasn\'t sent', async ({ page }) => {
+test("without the photo script, submit is cancelled and says the booking wasn't sent", async ({ page }) => {
   // The inline onsubmit must cancel the native submit, which would otherwise
   // reload the page (or, as a GET, put the details in the URL). A listener on
   // window runs after it, so it sees whether the submit was cancelled.
   await page.addInitScript(() => {
-    window.addEventListener('submit', (event) => { window.__cancelled = event.defaultPrevented; });
+    window.addEventListener('submit', (event) => {
+      window.__cancelled = event.defaultPrevented;
+    });
   });
   await page.route('**/photo-upload.js', (route) => route.abort());
   await page.goto(PAGE_URL);
@@ -236,7 +255,8 @@ test('optional fields say so and required ones do not', async ({ page }) => {
     controls.map((el) => {
       const label = el.closest('label');
       return { name: el.name, required: el.required, label: label ? label.textContent : null };
-    }));
+    })
+  );
   expect(fields.length).toBeGreaterThan(0);
   for (const field of fields) {
     expect(field.label, `${field.name} has a label`).not.toBeNull();
