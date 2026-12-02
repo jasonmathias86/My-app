@@ -18,7 +18,11 @@
   var MAX_DIMENSION = 1600;               // px, longest side after resizing
   var WEBP_QUALITY = 0.82;
   var JPEG_QUALITY = 0.85;
+  // Decoding needs width × height × 4 bytes of memory, so a small file with huge
+  // dimensions (e.g. a 2 MB 20000×20000 PNG) could still crash a phone's tab.
+  var MAX_PIXELS = 50 * 1000 * 1000;      // ~50 megapixels, about 200 MB decoded
   var ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+  var ACCEPTED_EXTENSIONS = /\.(jpe?g|png|webp)$/i;
 
   var form = document.querySelector('.booking-form');
   if (!form) return;
@@ -53,6 +57,31 @@
   function baseName(filename) {
     var name = filename.replace(/\.[^.]+$/, '');
     return name.replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '') || 'dog-photo';
+  }
+
+  // Some file pickers (e.g. Android cloud providers) report no MIME type. Then
+  // go by the extension, and if there isn't one, let decoding decide.
+  function isAcceptedFile(file) {
+    if (file.type) return ACCEPTED_TYPES.indexOf(file.type) !== -1;
+    return ACCEPTED_EXTENSIONS.test(file.name) || !/\.[^.]+$/.test(file.name);
+  }
+
+  // Read the image's size without decoding its pixels: an <img> parses the
+  // header on load but only decodes when it's drawn.
+  function readDimensions(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        resolve({ width: img.naturalWidth, height: img.naturalHeight });
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(url);
+        reject(new Error('decode'));
+      };
+      img.src = url;
+    });
   }
 
   // Decode to something drawImage() accepts. Prefer createImageBitmap (fast,
@@ -105,7 +134,14 @@
 
   // Returns a Promise<File> holding the resized WebP (or JPEG fallback).
   function convertToWebP(file) {
-    return decodeImage(file).then(function (decoded) {
+    return readDimensions(file).then(function (size) {
+      if (size.width * size.height > MAX_PIXELS) {
+        var error = new Error('dimensions');
+        error.size = size;
+        throw error;
+      }
+      return decodeImage(file);
+    }).then(function (decoded) {
       var scale = Math.min(1, MAX_DIMENSION / Math.max(decoded.width, decoded.height));
       var width = Math.max(1, Math.round(decoded.width * scale));
       var height = Math.max(1, Math.round(decoded.height * scale));
@@ -164,7 +200,7 @@
     setStatus('');
     if (!file) return;
 
-    if (ACCEPTED_TYPES.indexOf(file.type) === -1) {
+    if (!isAcceptedFile(file)) {
       input.value = '';
       setStatus('Please choose a JPEG, PNG or WebP photo.', true);
       return;
@@ -181,10 +217,15 @@
       convertedFile = converted;
       showPreview(file, converted);
       setStatus('');
-    }).catch(function () {
+    }).catch(function (error) {
       if (conversion !== thisConversion) return;
       clearPhoto();
-      setStatus("We couldn't read that photo. Please try a different one.", true);
+      if (error.message === 'dimensions') {
+        setStatus('That photo is too big to process (' + error.size.width + ' × ' +
+          error.size.height + ' pixels). Please choose a smaller one.', true);
+      } else {
+        setStatus("We couldn't read that photo. Please try a different one.", true);
+      }
     });
   });
 
