@@ -2,20 +2,13 @@
 // form uploads.
 
 const {
-  test, expect, openForm, fillRequired, pickFile, photoResult, submit, uploads, lastUpload,
+  test, expect, openForm, fillRequired, pickFile, pickJpeg, photoResult, submit, uploads, lastUpload,
   makeImage, bigPng, withExifOrientation, addWebPChunk, holdDecoding, releaseDecoding, crc32,
 } = require('./helpers');
 
 const status = '.photo-status';
 
 // ---------- local helpers ----------
-
-// Makes a JPEG in the page and picks it. Returns its bytes.
-async function pickJpeg(page, name = 'dog.jpg', options = {}) {
-  const jpeg = await makeImage(page, { type: 'image/jpeg', ...options });
-  await pickFile(page, { name, type: 'image/jpeg', bytes: jpeg });
-  return jpeg;
-}
 
 // Converts the picked photo, submits, and returns what was uploaded.
 async function convertAndUpload(page, points) {
