@@ -119,3 +119,8 @@ npm install
 ant auth login                     # or set ANTHROPIC_API_KEY
 npm run draft-reply -- enquiry.txt # or pipe the enquiry in
 ```
+
+`review.mts` asks Claude (Claude Sonnet 5) for a one-paragraph review of a
+file: `node review.mts path/to/file.js`. To keep a key in a file instead of
+using `ant auth login`, put `ANTHROPIC_API_KEY=...` in `scripts/.env.local`
+(git ignores `.env` files) and run `node --env-file=.env.local review.mts`.
