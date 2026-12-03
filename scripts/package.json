@@ -9,7 +9,8 @@
   "scripts": {
     "draft-reply": "node --env-file-if-exists=.env.local draft-reply.mjs",
     "review": "node --env-file-if-exists=.env.local review.mts",
-    "compare": "node --env-file-if-exists=.env.local compare.mts"
+    "compare": "node --env-file-if-exists=.env.local compare.mts",
+    "weather": "node --env-file-if-exists=.env.local weather.mts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.16.0"
