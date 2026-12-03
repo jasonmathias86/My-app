@@ -121,6 +121,13 @@ npm run draft-reply -- enquiry.txt # or pipe the enquiry in
 ```
 
 `review.mts` asks Claude (Claude Sonnet 5) for a one-paragraph review of a
-file: `node review.mts path/to/file.js`. To keep a key in a file instead of
-using `ant auth login`, put `ANTHROPIC_API_KEY=...` in `scripts/.env.local`
-(git ignores `.env` files) and run `node --env-file=.env.local review.mts`.
+file: `npm run review -- path/to/file.js`. `compare.mts` sends one prompt to
+Claude Opus 5.5, Sonnet 5.5 and Haiku 5.5 and prints the time, tokens and
+cost of each (`npm run compare`; every run is a billed request).
+
+To keep a key in a file instead of using `ant auth login`, put
+`ANTHROPIC_API_KEY=...` in `scripts/.env.local` (git ignores `.env` files);
+the npm scripts load it when it exists. An `ANTHROPIC_API_KEY` or
+`ANTHROPIC_AUTH_TOKEN` exported in your shell takes priority over both
+`.env.local` and `ant auth login`: `unset` it if you meant to use those. The
+scripts need Node 22.18 or later.
