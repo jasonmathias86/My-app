@@ -103,3 +103,19 @@ npm test
 ```
 
 GitHub Actions runs them on every pull request and on pushes to `main`.
+
+## Scripts
+
+`scripts/` holds helper scripts you run by hand. It has its own
+`package.json`, so the site still has no dependencies.
+
+`draft-reply.mjs` drafts a reply to a customer enquiry with Claude (Claude
+Haiku 5.5), following `scripts/reply-guidelines.md`. Check every draft
+before sending it.
+
+```sh
+cd scripts
+npm install
+ant auth login                     # or set ANTHROPIC_API_KEY
+npm run draft-reply -- enquiry.txt # or pipe the enquiry in
+```

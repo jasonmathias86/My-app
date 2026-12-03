@@ -15,6 +15,9 @@ Pawsome: a one-page dog-walking site in plain HTML, CSS and JavaScript.
   with `defer`; keep new code in that style so it runs as-is.
 - **npm is only for the tests.** Nothing the site loads comes from
   `node_modules`. Add no runtime dependencies.
+- **`scripts/` is separate.** It has its own `package.json` (the Anthropic
+  SDK) for helper scripts run by hand, such as `draft-reply.mjs`. Never
+  import from it in the site or the tests, and never put an API key in it.
 
 ## Commands
 

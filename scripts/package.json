@@ -1,0 +1,12 @@
+{
+  "name": "pawsome-scripts",
+  "private": true,
+  "description": "Helper scripts run by hand. Separate from the site, which has no runtime dependencies.",
+  "type": "module",
+  "scripts": {
+    "draft-reply": "node draft-reply.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.16.0"
+  }
+}
