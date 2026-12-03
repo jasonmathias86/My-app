@@ -5,3 +5,6 @@ playwright-report/
 # Local secrets, such as ANTHROPIC_API_KEY for the scripts. Never commit these.
 .env
 .env.*
+# Python virtual environments and caches (scripts/agent.py).
+.venv/
+__pycache__/
