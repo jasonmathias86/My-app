@@ -3,9 +3,13 @@
   "private": true,
   "description": "Helper scripts run by hand. Separate from the site, which has no runtime dependencies.",
   "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
-    "draft-reply": "node draft-reply.mjs",
-    "review": "node review.mts"
+    "draft-reply": "node --env-file-if-exists=.env.local draft-reply.mjs",
+    "review": "node --env-file-if-exists=.env.local review.mts",
+    "compare": "node --env-file-if-exists=.env.local compare.mts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.16.0"
