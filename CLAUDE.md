@@ -18,8 +18,9 @@ Pawsome: a one-page dog-walking site in plain HTML, CSS and JavaScript.
 - **`scripts/` is separate.** It has its own `package.json` (the Anthropic
   SDK) for helper scripts run by hand, such as `draft-reply.mjs`. Never
   import from it in the site or the tests, and never put an API key in it.
-  `agent.py` and `road_trip.py` are Python (pinned in
-  `scripts/requirements.txt`, installed in `scripts/.venv`). Its tests
+  `agent.py`, `road_trip.py`, `upload_skill.py` and `status_report.py` are
+  Python (pinned in `scripts/requirements.txt`, installed in
+  `scripts/.venv`). Its tests
   (`npm test --prefix scripts` for the Node scripts,
   `python -m unittest discover -s scripts/test` for the Python ones) use a
   stand-in API and run in CI; they must never need the network or a real

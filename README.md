@@ -151,6 +151,25 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m unittest discover -s test   # their tests
 ```
 
+`status-report-skill/` is an Agent Skill: a `SKILL.md` telling Claude how
+to turn an activity log into a daily status report (Done, Blockers and a
+two-sentence Summary). `upload_skill.py` uploads it and prints its id; run
+it again with that id after you change the folder, and it adds a new
+version instead of a second skill. It checks `SKILL.md`'s frontmatter
+first and skips hidden files, so keep secrets out of the folder.
+`status_report.py` then has Claude (Claude Opus 5.5) run the skill in a
+code-execution container on a log you give it (a file, piped in, or a
+sample), and prints the report:
+
+```sh
+.venv/bin/python upload_skill.py                   # prints skill_01...
+STATUS_REPORT_SKILL_ID=skill_01... .venv/bin/python status_report.py log.txt
+.venv/bin/python upload_skill.py skill_01...       # after editing SKILL.md
+```
+
+The id can also go in `.env.local` as `STATUS_REPORT_SKILL_ID=...`. Uploads
+and reports are billed requests; the tests use a stand-in API.
+
 To keep a key in a file instead of using `ant auth login`, put
 `ANTHROPIC_API_KEY=...` in `scripts/.env.local` (git ignores `.env` files);
 the npm scripts load it when it exists. An `ANTHROPIC_API_KEY` or
