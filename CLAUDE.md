@@ -39,11 +39,16 @@ In Claude Code, one hook (`.claude/hooks/after-edit.sh`, wired in
 `.claude/settings.json`) runs after each file Claude edits in the repo: it
 formats the file, then runs the specs that cover it (the whole suite for
 `tests/helpers.js`, config files and new files under `js/` or `css/`). It's
-silent when they pass; failures are reported back to Claude straight away.
-Each run uses its own temporary output folder, so it never empties your
-`test-results/`. `HOOK_DRY_RUN=1` prints what it would test; add a line to
-its mapping when a new site file or spec appears. It needs `jq` and
-`npm install`, and says so if either is missing.
+silent when they pass; failures, a timeout (140 s by default,
+`HOOK_GLOBAL_TIMEOUT_MS`) and Prettier errors are reported back to Claude
+straight away, with the summary kept when long output is shortened. Each run
+uses its own temporary folder, so it never empties your `test-results/`; a
+failed run's folder (screenshots and full log) is kept and removed after an
+hour. One run at a time per repo: another edit waits up to 30 s
+(`HOOK_LOCK_WAIT_S`) and a lock left by a killed run is taken over.
+`HOOK_DRY_RUN=1` prints what it would test; add a line to its mapping when a
+new site file or spec appears. It needs `jq`, `node` and `npm install`, and
+says so if one is missing.
 
 To look at the site in a real browser, use the Playwright MCP server from
 `.mcp.json` (pinned, headless, uses the installed Chrome). It blocks `file://`
