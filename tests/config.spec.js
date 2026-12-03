@@ -4,7 +4,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFileSync, spawnSync } = require('child_process');
+const { execFileSync, spawn, spawnSync } = require('child_process');
 const { test, expect } = require('@playwright/test');
 
 const root = path.join(__dirname, '..');
@@ -166,7 +166,13 @@ test('the hook picks the specs that cover each edited file', () => {
   );
   expect(planFor(inRepo('README.md')), 'the palette tests read its table').toBe('tests/palette.spec.js');
   expect(planFor(inRepo('tests/theme.spec.js'))).toBe('tests/theme.spec.js');
-  for (const rel of ['.claude/settings.json', '.claude/hooks/after-edit.sh', '.github/workflows/test.yml']) {
+  for (const rel of [
+    '.claude/settings.json',
+    '.claude/hooks/after-edit.sh',
+    '.github/workflows/test.yml',
+    '.prettierrc.json',
+    '.prettierignore',
+  ]) {
     expect(planFor(inRepo(rel)), rel).toBe('tests/config.spec.js');
   }
   // What every page or test depends on, and new site files: the whole suite.
@@ -195,7 +201,7 @@ test('the hook matches files when the project path has a trailing slash or goes 
   }
 });
 
-test('the hook says so when jq or node_modules is missing, instead of passing or failing', () => {
+test('the hook says so when jq, node or node_modules is missing, instead of passing or failing', () => {
   // Without jq: a PATH holding only what the script needs before it checks.
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'pawsome-bin-'));
   const project = fs.mkdtempSync(path.join(os.tmpdir(), 'pawsome-empty-'));
@@ -209,6 +215,12 @@ test('the hook says so when jq or node_modules is missing, instead of passing or
     const noJq = runHook(path.join(root, 'js/app.js'), { env: { PATH: bin } });
     expect(noJq.status).toBe(1);
     expect(noJq.stderr).toContain('jq is not installed');
+
+    // jq but no node: the hook can't run Prettier or Playwright.
+    fs.symlinkSync(execFileSync('bash', ['-c', 'command -v jq'], { encoding: 'utf8' }).trim(), path.join(bin, 'jq'));
+    const noNode = runHook(path.join(root, 'js/app.js'), { env: { PATH: bin } });
+    expect(noNode.status).toBe(1);
+    expect(noNode.stderr).toContain("node is not on the hook's PATH");
 
     // Without node_modules: a project with a mapped file but nothing installed.
     fs.mkdirSync(path.join(project, '.claude', 'hooks'), { recursive: true });
@@ -248,7 +260,12 @@ test('a failing run reports every failure, keeps its own output, and leaves test
     expect(run.stderr).toContain('Tests failed after editing README.md (ran: tests/palette.spec.js)');
     expect(run.stderr, 'the first failure is shown').toContain('failure number 1');
     expect(run.stderr).not.toMatch(/^\[\d+\/\d+\] /m);
-    expect(run.stderr).toMatch(/Output shortened: \d+ lines\. Full log: .*log\.txt/);
+    expect(run.stderr).toMatch(/Output shortened from \d+ lines; the summary follows\./);
+    // The summary survives the shortening: the count and every failed test.
+    expect(run.stderr).toMatch(/^ *6 failed$/m);
+    expect(run.stderr, 'the last failure is listed').toContain('failure number 6');
+    expect(run.stderr).toMatch(/Screenshots and full log: .*pawsome-hook\./);
+    expect(run.stderr.match(/log\.txt/g), 'the log is named once, as part of the folder').toBeNull();
     const kept = fs.readdirSync(tmp).filter((name) => name.startsWith('pawsome-hook.'));
     expect(kept, 'one output folder, kept for the failure').toHaveLength(1);
     expect(fs.readFileSync(path.join(tmp, kept[0], 'log.txt'), 'utf8')).toContain('failure number 6');
@@ -284,7 +301,7 @@ test('a hung run stops before the hook timeout and is reported', () => {
   // one here shows Playwright stops and the hook still reports.
   expect(hookCommand().timeout).toBe(180);
   expect(fs.readFileSync(path.join(root, '.claude', 'hooks', 'after-edit.sh'), 'utf8')).toContain(
-    'HOOK_GLOBAL_TIMEOUT_MS:-150000'
+    'HOOK_GLOBAL_TIMEOUT_MS:-140000'
   );
   const project = makeProject({
     'README.md': '# Readme\n',
@@ -300,17 +317,20 @@ test('a hung run stops before the hook timeout and is reported', () => {
     });
     expect(Date.now() - started).toBeLessThan(15000);
     expect(run.status, run.stderr).toBe(2);
-    expect(run.stderr).toMatch(/after editing README\.md/);
+    expect(run.stderr).toContain(
+      'Tests timed out (limit 3000 ms) after editing README.md (ran: tests/palette.spec.js)'
+    );
   } finally {
     fs.rmSync(project, { recursive: true, force: true });
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
 
-test('the hook can run a spec whose name has a space in it', () => {
+test('the hook can run a spec whose name has a space or regex characters in it', () => {
   test.setTimeout(60000);
   const project = makeProject({
     'tests/my dog.spec.js': "const { test } = require('@playwright/test');\ntest('only this one', () => {});\n",
+    'tests/dog(2).spec.js': "const { test } = require('@playwright/test');\ntest('this one too', () => {});\n",
     'tests/dog.spec.js':
       "const { test } = require('@playwright/test');\ntest('not this one', () => { throw new Error('ran the wrong spec'); });\n",
   });
@@ -321,7 +341,90 @@ test('the hook can run a spec whose name has a space in it', () => {
     );
     const run = runHook(path.join(project, 'tests', 'my dog.spec.js'), { projectDir: project, env: { TMPDIR: tmp } });
     expect(run.status, run.stderr).toBe(0);
+    // Unescaped, "dog(2)" is a regex group that matches "dog2", not "dog(2)".
+    const parens = runHook(path.join(project, 'tests', 'dog(2).spec.js'), {
+      projectDir: project,
+      env: { TMPDIR: tmp },
+    });
+    expect(parens.status, parens.stderr).toBe(0);
   } finally {
+    fs.rmSync(project, { recursive: true, force: true });
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('a Prettier error is reported, even for a file with no tests', () => {
+  test.setTimeout(30000);
+  // An invalid .prettierrc.json makes Prettier fail on every file.
+  const project = makeProject({ 'notes.js': 'var  a = 1\n', '.prettierrc.json': '{ not json' });
+  try {
+    expect(planFor(path.join(project, 'notes.js'), { projectDir: project })).toBe('');
+    const run = runHook(path.join(project, 'notes.js'), { projectDir: project });
+    expect(run.status, run.stderr).toBe(2);
+    expect(run.stderr).toContain('Prettier could not format notes.js');
+  } finally {
+    fs.rmSync(project, { recursive: true, force: true });
+  }
+});
+
+test('the hook removes output folders over an hour old', () => {
+  test.setTimeout(60000);
+  const project = makeProject({
+    'README.md': '# Readme\n',
+    'tests/palette.spec.js': "const { test } = require('@playwright/test');\ntest('passes', () => {});\n",
+  });
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pawsome-tmp-'));
+  try {
+    const old = path.join(tmp, 'pawsome-hook.old');
+    const recent = path.join(tmp, 'pawsome-hook.recent');
+    fs.mkdirSync(old);
+    fs.mkdirSync(recent);
+    const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    fs.utimesSync(old, twoHoursAgo, twoHoursAgo);
+    const run = runHook(path.join(project, 'README.md'), { projectDir: project, env: { TMPDIR: tmp } });
+    expect(run.status, run.stderr).toBe(0);
+    expect(fs.existsSync(old), 'old folder removed').toBe(false);
+    expect(fs.existsSync(recent), 'recent folder kept').toBe(true);
+  } finally {
+    fs.rmSync(project, { recursive: true, force: true });
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('one run at a time: the hook waits for a running one, and takes over a dead one', () => {
+  test.setTimeout(60000);
+  const project = makeProject({
+    'README.md': '# Readme\n',
+    'tests/palette.spec.js': "const { test } = require('@playwright/test');\ntest('passes', () => {});\n",
+  });
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pawsome-tmp-'));
+  const holder = spawn('sleep', ['30']);
+  try {
+    const realRoot = fs.realpathSync(project);
+    const sum = execFileSync('bash', ['-c', 'printf %s "$1" | cksum | cut -d " " -f 1', '_', realRoot], {
+      encoding: 'utf8',
+    }).trim();
+    const lock = path.join(tmp, `pawsome-hook-lock-${sum}`);
+
+    // A live run holds the lock: this one waits, then says it didn't run.
+    fs.mkdirSync(lock);
+    fs.writeFileSync(path.join(lock, 'pid'), `${holder.pid}\n`);
+    const started = Date.now();
+    const busy = runHook(path.join(project, 'README.md'), {
+      projectDir: project,
+      env: { TMPDIR: tmp, HOOK_LOCK_WAIT_S: '2' },
+    });
+    expect(busy.status, busy.stderr).toBe(2);
+    expect(busy.stderr).toContain('another after-edit run was still going');
+    expect(Date.now() - started).toBeGreaterThanOrEqual(2000);
+
+    // The holder is gone (killed, say): its lock is taken over and the run goes ahead.
+    fs.writeFileSync(path.join(lock, 'pid'), '999999\n');
+    const stale = runHook(path.join(project, 'README.md'), { projectDir: project, env: { TMPDIR: tmp } });
+    expect(stale.status, stale.stderr).toBe(0);
+    expect(fs.existsSync(lock), 'lock released after the run').toBe(false);
+  } finally {
+    holder.kill();
     fs.rmSync(project, { recursive: true, force: true });
     fs.rmSync(tmp, { recursive: true, force: true });
   }
