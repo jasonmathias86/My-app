@@ -124,6 +124,9 @@ npm run draft-reply -- enquiry.txt # or pipe the enquiry in
 file: `npm run review -- path/to/file.js`. `compare.mts` sends one prompt to
 Claude Opus 5.5, Sonnet 5.5 and Haiku 5.5 and prints the time, tokens and
 cost of each (`npm run compare`; every run is a billed request).
+`weather.mts` is a tool-use example: Claude (Claude Opus 5.5) gets a
+`get_weather` tool backed by [Open-Meteo](https://open-meteo.com/) (free, no
+key) and says whether now is a good time for a walk (`npm run weather -- Leeds`).
 
 To keep a key in a file instead of using `ant auth login`, put
 `ANTHROPIC_API_KEY=...` in `scripts/.env.local` (git ignores `.env` files);
