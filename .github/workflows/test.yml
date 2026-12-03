@@ -17,6 +17,14 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run format:check
+      # The helper scripts' tests: no network or API key needed.
+      - run: npm ci --prefix scripts
+      - run: npm test --prefix scripts
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install -r scripts/requirements.txt
+      - run: python -m unittest discover -s scripts/test
       - run: npx playwright install --with-deps chromium
       - run: npm test
       # Keep the failed tests' screenshots and error details to debug from.
