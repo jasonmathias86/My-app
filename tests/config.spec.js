@@ -120,3 +120,35 @@ test('the Claude Code hook formats an edited file in the repo, and nothing outsi
     fs.rmSync(path.dirname(outside), { recursive: true, force: true });
   }
 });
+
+test('the test-after-edit hook picks the specs that cover each edited file', () => {
+  // Runs the hook's command from .claude/settings.json in dry-run mode, which
+  // prints the specs it would run (the real run was checked by hand: silent
+  // when they pass, exit 2 with the failure when they don't).
+  const settings = JSON.parse(fs.readFileSync(path.join(root, '.claude', 'settings.json'), 'utf8'));
+  const entry = settings.hooks.PostToolUse.find((hook) => hook.matcher === 'Edit|Write');
+  const command = entry.hooks.find((hook) => hook.command.includes('test-after-edit.sh')).command;
+  const specsFor = (file, projectDir = root) =>
+    execFileSync('bash', ['-c', command], {
+      cwd: os.tmpdir(),
+      env: { ...process.env, CLAUDE_PROJECT_DIR: projectDir, HOOK_DRY_RUN: '1' },
+      input: JSON.stringify({ tool_name: 'Edit', tool_input: { file_path: file } }),
+      encoding: 'utf8',
+    }).trim();
+  const inRepo = (rel) => path.join(root, rel);
+
+  expect(specsFor(inRepo('js/photo-upload.js'))).toBe('tests/photo-upload.spec.js tests/booking-form.spec.js');
+  expect(specsFor(inRepo('js/app.js'))).toBe('tests/theme.spec.js');
+  expect(specsFor(inRepo('css/styles.css'))).toBe('tests/palette.spec.js tests/theme.spec.js');
+  expect(specsFor(inRepo('index.html'))).toBe(
+    'tests/booking-form.spec.js tests/theme.spec.js tests/photo-upload.spec.js'
+  );
+  expect(specsFor(inRepo('tests/helpers.js'))).toBe('tests/helpers.spec.js');
+  expect(specsFor(inRepo('tests/theme.spec.js'))).toBe('tests/theme.spec.js');
+  // Every spec it names exists.
+  for (const spec of specsFor(inRepo('index.html')).split(' ')) expect(fs.existsSync(inRepo(spec)), spec).toBe(true);
+  // Nothing to run for other files, files outside the repo, or without CLAUDE_PROJECT_DIR.
+  expect(specsFor(inRepo('README.md'))).toBe('');
+  expect(specsFor(path.join(os.tmpdir(), 'elsewhere.js'))).toBe('');
+  expect(specsFor(inRepo('js/app.js'), '')).toBe('');
+});
