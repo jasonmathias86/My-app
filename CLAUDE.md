@@ -32,15 +32,18 @@ pushes to `main`, and must be green before merging.
 
 Formatting is Prettier (pinned in `package.json`, settings in
 `.prettierrc.json`): `npm run format` rewrites files, `npm run format:check`
-checks them, and CI runs the check. In Claude Code, a hook in
-`.claude/settings.json` formats each file Claude edits. `README.md` is left
-out: the palette tests read its table row by row. There is no linter.
+checks them, and CI runs the check. `README.md` is left out: the palette
+tests read its table row by row. There is no linter.
 
-A second hook, `.claude/hooks/test-after-edit.sh`, runs the specs that cover
-a file after Claude edits it (for example `theme.spec.js` for `js/app.js`;
-`HOOK_DRY_RUN=1` prints the mapping). It's silent when they pass; a failure
-is reported back to Claude straight away. Add a line to its mapping when a
-new site file or spec appears.
+In Claude Code, one hook (`.claude/hooks/after-edit.sh`, wired in
+`.claude/settings.json`) runs after each file Claude edits in the repo: it
+formats the file, then runs the specs that cover it (the whole suite for
+`tests/helpers.js`, config files and new files under `js/` or `css/`). It's
+silent when they pass; failures are reported back to Claude straight away.
+Each run uses its own temporary output folder, so it never empties your
+`test-results/`. `HOOK_DRY_RUN=1` prints what it would test; add a line to
+its mapping when a new site file or spec appears. It needs `jq` and
+`npm install`, and says so if either is missing.
 
 To look at the site in a real browser, use the Playwright MCP server from
 `.mcp.json` (pinned, headless, uses the installed Chrome). It blocks `file://`

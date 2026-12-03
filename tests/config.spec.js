@@ -4,7 +4,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawnSync } = require('child_process');
 const { test, expect } = require('@playwright/test');
 
 const root = path.join(__dirname, '..');
@@ -81,37 +81,68 @@ test("CI uploads the failed tests' results", () => {
   );
 });
 
-test('the Claude Code hook formats an edited file in the repo, and nothing outside it', () => {
-  // Runs the hook's command exactly as .claude/settings.json gives it, with
-  // the JSON Claude Code sends it on stdin.
-  const settings = JSON.parse(fs.readFileSync(path.join(root, '.claude', 'settings.json'), 'utf8'));
-  const entry = settings.hooks.PostToolUse.find((hook) => hook.matcher === 'Edit|Write');
-  const command = entry.hooks[0].command;
-  // projectDir null runs it without CLAUDE_PROJECT_DIR, from the repo
-  // (where Prettier is installed), as a misconfigured or by-hand run would.
-  const runHook = (file, projectDir = root) => {
-    const env = { ...process.env, CLAUDE_PROJECT_DIR: projectDir };
-    if (projectDir === null) delete env.CLAUDE_PROJECT_DIR;
-    execFileSync('bash', ['-c', command], {
-      cwd: projectDir === null ? root : os.tmpdir(),
-      env,
-      input: JSON.stringify({ tool_name: 'Edit', tool_input: { file_path: file } }),
-    });
-  };
-  const unformatted = 'var  a = {b:1}\n';
+// ---------- the Claude Code after-edit hook ----------
 
+// The hook's command exactly as .claude/settings.json gives it.
+function hookCommand() {
+  const settings = JSON.parse(fs.readFileSync(path.join(root, '.claude', 'settings.json'), 'utf8'));
+  const entries = settings.hooks.PostToolUse.filter((hook) => hook.matcher === 'Edit|Write');
+  expect(entries, 'one Edit|Write hook group').toHaveLength(1);
+  expect(entries[0].hooks, 'one hook: format, then test, in order').toHaveLength(1);
+  return entries[0].hooks[0];
+}
+
+// Runs the hook as Claude Code would: the command through bash, the tool
+// call as JSON on stdin. Returns { status, stdout, stderr }.
+function runHook(file, { projectDir = root, env = {}, cwd = os.tmpdir() } = {}) {
+  const fullEnv = { ...process.env, ...env };
+  if (projectDir === null) delete fullEnv.CLAUDE_PROJECT_DIR;
+  else fullEnv.CLAUDE_PROJECT_DIR = projectDir;
+  const result = spawnSync('bash', ['-c', hookCommand().command], {
+    cwd,
+    env: fullEnv,
+    input: JSON.stringify({ tool_name: 'Edit', tool_input: { file_path: file } }),
+    encoding: 'utf8',
+  });
+  return { status: result.status, stdout: result.stdout.trim(), stderr: result.stderr };
+}
+
+const planFor = (file, options = {}) =>
+  runHook(file, { ...options, env: { HOOK_DRY_RUN: '1', ...options.env } }).stdout;
+
+// A throwaway project: this repo's node_modules, a minimal config, and the
+// files given ({ 'tests/x.spec.js': '...' }). The hook script is copied in.
+function makeProject(files) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pawsome-project-'));
+  fs.symlinkSync(path.join(root, 'node_modules'), path.join(dir, 'node_modules'));
+  fs.mkdirSync(path.join(dir, '.claude', 'hooks'), { recursive: true });
+  fs.copyFileSync(
+    path.join(root, '.claude', 'hooks', 'after-edit.sh'),
+    path.join(dir, '.claude', 'hooks', 'after-edit.sh')
+  );
+  fs.writeFileSync(path.join(dir, 'playwright.config.js'), "module.exports = { testDir: 'tests' };\n");
+  for (const [name, content] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    fs.writeFileSync(path.join(dir, name), content);
+  }
+  return dir;
+}
+
+test('the hook formats an edited file in the repo, and nothing outside it', () => {
+  const unformatted = 'var  a = {b:1}\n';
   const inside = path.join(root, 'tests', `.hook-check-${process.pid}.js`);
   const outside = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'pawsome-hook-')), 'other.js');
   try {
     fs.writeFileSync(inside, unformatted);
     fs.writeFileSync(outside, unformatted);
+
     // Without CLAUDE_PROJECT_DIR it can't tell what's in the repo: it must do nothing.
-    runHook(inside, null);
-    runHook(outside, null);
+    runHook(inside, { projectDir: null, cwd: root });
+    runHook(outside, { projectDir: null, cwd: root });
     expect(fs.readFileSync(inside, 'utf8'), 'repo file, variable unset').toBe(unformatted);
     expect(fs.readFileSync(outside, 'utf8'), 'outside file, variable unset').toBe(unformatted);
 
-    runHook(inside);
+    expect(runHook(inside).status).toBe(0); // a hidden file in tests/: formatted, nothing to test
     runHook(outside);
     expect(fs.readFileSync(inside, 'utf8'), 'repo file').toBe('var a = { b: 1 };\n');
     expect(fs.readFileSync(outside, 'utf8'), 'outside file').toBe(unformatted);
@@ -121,34 +152,177 @@ test('the Claude Code hook formats an edited file in the repo, and nothing outsi
   }
 });
 
-test('the test-after-edit hook picks the specs that cover each edited file', () => {
-  // Runs the hook's command from .claude/settings.json in dry-run mode, which
-  // prints the specs it would run (the real run was checked by hand: silent
-  // when they pass, exit 2 with the failure when they don't).
-  const settings = JSON.parse(fs.readFileSync(path.join(root, '.claude', 'settings.json'), 'utf8'));
-  const entry = settings.hooks.PostToolUse.find((hook) => hook.matcher === 'Edit|Write');
-  const command = entry.hooks.find((hook) => hook.command.includes('test-after-edit.sh')).command;
-  const specsFor = (file, projectDir = root) =>
-    execFileSync('bash', ['-c', command], {
-      cwd: os.tmpdir(),
-      env: { ...process.env, CLAUDE_PROJECT_DIR: projectDir, HOOK_DRY_RUN: '1' },
-      input: JSON.stringify({ tool_name: 'Edit', tool_input: { file_path: file } }),
-      encoding: 'utf8',
-    }).trim();
+test('the hook picks the specs that cover each edited file', () => {
   const inRepo = (rel) => path.join(root, rel);
-
-  expect(specsFor(inRepo('js/photo-upload.js'))).toBe('tests/photo-upload.spec.js tests/booking-form.spec.js');
-  expect(specsFor(inRepo('js/app.js'))).toBe('tests/theme.spec.js');
-  expect(specsFor(inRepo('css/styles.css'))).toBe('tests/palette.spec.js tests/theme.spec.js');
-  expect(specsFor(inRepo('index.html'))).toBe(
-    'tests/booking-form.spec.js tests/theme.spec.js tests/photo-upload.spec.js'
+  expect(planFor(inRepo('js/photo-upload.js'))).toBe(
+    'tests/photo-upload.spec.js tests/booking-form.spec.js tests/helpers.spec.js'
   );
-  expect(specsFor(inRepo('tests/helpers.js'))).toBe('tests/helpers.spec.js');
-  expect(specsFor(inRepo('tests/theme.spec.js'))).toBe('tests/theme.spec.js');
+  expect(planFor(inRepo('js/app.js'))).toBe('tests/theme.spec.js');
+  expect(planFor(inRepo('css/styles.css'))).toBe(
+    'tests/palette.spec.js tests/theme.spec.js tests/booking-form.spec.js tests/photo-upload.spec.js'
+  );
+  expect(planFor(inRepo('index.html'))).toBe(
+    'tests/booking-form.spec.js tests/theme.spec.js tests/photo-upload.spec.js tests/helpers.spec.js'
+  );
+  expect(planFor(inRepo('README.md')), 'the palette tests read its table').toBe('tests/palette.spec.js');
+  expect(planFor(inRepo('tests/theme.spec.js'))).toBe('tests/theme.spec.js');
+  for (const rel of ['.claude/settings.json', '.claude/hooks/after-edit.sh', '.github/workflows/test.yml']) {
+    expect(planFor(inRepo(rel)), rel).toBe('tests/config.spec.js');
+  }
+  // What every page or test depends on, and new site files: the whole suite.
+  for (const rel of ['tests/helpers.js', 'playwright.config.js', 'package.json', 'js/new.js', 'css/print.css']) {
+    expect(planFor(inRepo(rel)), rel).toBe('all');
+  }
   // Every spec it names exists.
-  for (const spec of specsFor(inRepo('index.html')).split(' ')) expect(fs.existsSync(inRepo(spec)), spec).toBe(true);
-  // Nothing to run for other files, files outside the repo, or without CLAUDE_PROJECT_DIR.
-  expect(specsFor(inRepo('README.md'))).toBe('');
-  expect(specsFor(path.join(os.tmpdir(), 'elsewhere.js'))).toBe('');
-  expect(specsFor(inRepo('js/app.js'), '')).toBe('');
+  for (const spec of planFor(inRepo('css/styles.css')).split(' ')) expect(fs.existsSync(inRepo(spec)), spec).toBe(true);
+  // Nothing for other files, files outside the repo, or without CLAUDE_PROJECT_DIR.
+  expect(planFor(inRepo('.gitignore'))).toBe('');
+  expect(planFor(path.join(os.tmpdir(), 'elsewhere.js'))).toBe('');
+  expect(planFor(inRepo('js/app.js'), { projectDir: '' })).toBe('');
+});
+
+test('the hook matches files when the project path has a trailing slash or goes through a symlink', () => {
+  expect(planFor(path.join(root, 'js/app.js'), { projectDir: root + '/' })).toBe('tests/theme.spec.js');
+  const link = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'pawsome-link-')), 'repo');
+  try {
+    fs.symlinkSync(root, link);
+    expect(planFor(path.join(link, 'js/app.js')), 'file via symlink').toBe('tests/theme.spec.js');
+    expect(planFor(path.join(root, 'js/app.js'), { projectDir: link }), 'project via symlink').toBe(
+      'tests/theme.spec.js'
+    );
+  } finally {
+    fs.rmSync(path.dirname(link), { recursive: true, force: true });
+  }
+});
+
+test('the hook says so when jq or node_modules is missing, instead of passing or failing', () => {
+  // Without jq: a PATH holding only what the script needs before it checks.
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'pawsome-bin-'));
+  const project = fs.mkdtempSync(path.join(os.tmpdir(), 'pawsome-empty-'));
+  try {
+    for (const tool of ['bash', 'dirname', 'basename']) {
+      fs.symlinkSync(
+        execFileSync('bash', ['-c', `command -v ${tool}`], { encoding: 'utf8' }).trim(),
+        path.join(bin, tool)
+      );
+    }
+    const noJq = runHook(path.join(root, 'js/app.js'), { env: { PATH: bin } });
+    expect(noJq.status).toBe(1);
+    expect(noJq.stderr).toContain('jq is not installed');
+
+    // Without node_modules: a project with a mapped file but nothing installed.
+    fs.mkdirSync(path.join(project, '.claude', 'hooks'), { recursive: true });
+    fs.copyFileSync(
+      path.join(root, '.claude', 'hooks', 'after-edit.sh'),
+      path.join(project, '.claude', 'hooks', 'after-edit.sh')
+    );
+    fs.mkdirSync(path.join(project, 'js'));
+    fs.writeFileSync(path.join(project, 'js', 'app.js'), '');
+    const noModules = runHook(path.join(project, 'js', 'app.js'), { projectDir: project });
+    expect(noModules.status).toBe(1);
+    expect(noModules.stderr).toContain('run npm install');
+  } finally {
+    fs.rmSync(bin, { recursive: true, force: true });
+    fs.rmSync(project, { recursive: true, force: true });
+  }
+});
+
+test('a failing run reports every failure, keeps its own output, and leaves test-results alone', () => {
+  test.setTimeout(90000);
+  // README.md maps to tests/palette.spec.js; this one fails six times with
+  // long messages, so the report has to be shortened.
+  const failing = Array.from(
+    { length: 6 },
+    (_, i) =>
+      `test('failure number ${i + 1}', () => { expect(${JSON.stringify(('x'.repeat(60) + '\n').repeat(30))}).toBe('y'); });`
+  ).join('\n');
+  const project = makeProject({
+    'README.md': '# Readme\n',
+    'tests/palette.spec.js': `const { test, expect } = require('@playwright/test');\n${failing}\n`,
+    'test-results/keep.txt': 'from an earlier run\n',
+  });
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pawsome-tmp-'));
+  try {
+    const run = runHook(path.join(project, 'README.md'), { projectDir: project, env: { TMPDIR: tmp } });
+    expect(run.status, run.stderr).toBe(2);
+    expect(run.stderr).toContain('Tests failed after editing README.md (ran: tests/palette.spec.js)');
+    expect(run.stderr, 'the first failure is shown').toContain('failure number 1');
+    expect(run.stderr).not.toMatch(/^\[\d+\/\d+\] /m);
+    expect(run.stderr).toMatch(/Output shortened: \d+ lines\. Full log: .*log\.txt/);
+    const kept = fs.readdirSync(tmp).filter((name) => name.startsWith('pawsome-hook.'));
+    expect(kept, 'one output folder, kept for the failure').toHaveLength(1);
+    expect(fs.readFileSync(path.join(tmp, kept[0], 'log.txt'), 'utf8')).toContain('failure number 6');
+    expect(fs.readdirSync(path.join(tmp, kept[0], 'results')).length, 'failure artifacts').toBeGreaterThan(0);
+    expect(fs.readFileSync(path.join(project, 'test-results', 'keep.txt'), 'utf8')).toBe('from an earlier run\n');
+  } finally {
+    fs.rmSync(project, { recursive: true, force: true });
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('a passing run is silent and removes its output folder', () => {
+  test.setTimeout(60000);
+  const project = makeProject({
+    'README.md': '# Readme\n',
+    'tests/palette.spec.js': "const { test } = require('@playwright/test');\ntest('passes', () => {});\n",
+  });
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pawsome-tmp-'));
+  try {
+    const run = runHook(path.join(project, 'README.md'), { projectDir: project, env: { TMPDIR: tmp } });
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.stderr).toBe('');
+    expect(fs.readdirSync(tmp).filter((name) => name.startsWith('pawsome-hook.'))).toEqual([]);
+  } finally {
+    fs.rmSync(project, { recursive: true, force: true });
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('a hung run stops before the hook timeout and is reported', () => {
+  test.setTimeout(60000);
+  // The default limit (150 s) sits below the hook's 180 s timeout; a short
+  // one here shows Playwright stops and the hook still reports.
+  expect(hookCommand().timeout).toBe(180);
+  expect(fs.readFileSync(path.join(root, '.claude', 'hooks', 'after-edit.sh'), 'utf8')).toContain(
+    'HOOK_GLOBAL_TIMEOUT_MS:-150000'
+  );
+  const project = makeProject({
+    'README.md': '# Readme\n',
+    'tests/palette.spec.js':
+      "const { test } = require('@playwright/test');\ntest('hangs', async () => { await new Promise((r) => setTimeout(r, 20000)); });\n",
+  });
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pawsome-tmp-'));
+  try {
+    const started = Date.now();
+    const run = runHook(path.join(project, 'README.md'), {
+      projectDir: project,
+      env: { TMPDIR: tmp, HOOK_GLOBAL_TIMEOUT_MS: '3000' },
+    });
+    expect(Date.now() - started).toBeLessThan(15000);
+    expect(run.status, run.stderr).toBe(2);
+    expect(run.stderr).toMatch(/after editing README\.md/);
+  } finally {
+    fs.rmSync(project, { recursive: true, force: true });
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('the hook can run a spec whose name has a space in it', () => {
+  test.setTimeout(60000);
+  const project = makeProject({
+    'tests/my dog.spec.js': "const { test } = require('@playwright/test');\ntest('only this one', () => {});\n",
+    'tests/dog.spec.js':
+      "const { test } = require('@playwright/test');\ntest('not this one', () => { throw new Error('ran the wrong spec'); });\n",
+  });
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pawsome-tmp-'));
+  try {
+    expect(planFor(path.join(project, 'tests', 'my dog.spec.js'), { projectDir: project })).toBe(
+      'tests/my dog.spec.js'
+    );
+    const run = runHook(path.join(project, 'tests', 'my dog.spec.js'), { projectDir: project, env: { TMPDIR: tmp } });
+    expect(run.status, run.stderr).toBe(0);
+  } finally {
+    fs.rmSync(project, { recursive: true, force: true });
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });

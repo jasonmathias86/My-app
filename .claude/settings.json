@@ -40,15 +40,9 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ -n \"$CLAUDE_PROJECT_DIR\" ] || exit 0; f=$(jq -r '.tool_input.file_path // empty'); case \"$f\" in \"$CLAUDE_PROJECT_DIR\"/*) cd \"$CLAUDE_PROJECT_DIR\" && npx --no-install prettier --write --ignore-unknown -- \"$f\" >/dev/null 2>&1 || true ;; esac",
-            "timeout": 30,
-            "statusMessage": "Formatting with Prettier"
-          },
-          {
-            "type": "command",
-            "command": "[ -z \"$CLAUDE_PROJECT_DIR\" ] || \"$CLAUDE_PROJECT_DIR/.claude/hooks/test-after-edit.sh\"",
+            "command": "[ -z \"$CLAUDE_PROJECT_DIR\" ] || bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/after-edit.sh\"",
             "timeout": 180,
-            "statusMessage": "Running the tests for the edited file"
+            "statusMessage": "Formatting and testing the edited file"
           }
         ]
       }
