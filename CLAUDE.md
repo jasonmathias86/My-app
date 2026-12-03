@@ -36,6 +36,12 @@ checks them, and CI runs the check. In Claude Code, a hook in
 `.claude/settings.json` formats each file Claude edits. `README.md` is left
 out: the palette tests read its table row by row. There is no linter.
 
+A second hook, `.claude/hooks/test-after-edit.sh`, runs the specs that cover
+a file after Claude edits it (for example `theme.spec.js` for `js/app.js`;
+`HOOK_DRY_RUN=1` prints the mapping). It's silent when they pass; a failure
+is reported back to Claude straight away. Add a line to its mapping when a
+new site file or spec appears.
+
 To look at the site in a real browser, use the Playwright MCP server from
 `.mcp.json` (pinned, headless, uses the installed Chrome). It blocks `file://`
 pages, and that stays on: allowing them would open every file on the machine
