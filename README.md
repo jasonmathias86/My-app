@@ -134,8 +134,10 @@ for the Claude API and Open-Meteo, so they need no network or key; CI runs
 them too.
 
 `agent.py` is the same idea in Python, kept minimal for learning how a
-tool-use loop works: Claude (Claude Sonnet 5) calls a `get_weather` tool
-whose answer is hard-coded. It needs Python 3.10 or later:
+tool-use loop works: Claude (Claude Sonnet 5) picks between two stub tools,
+`get_weather` (hard-coded weather) and `lookup_building_code` (placeholder
+text, not real code; a bad section number goes back to Claude as an error).
+It needs Python 3.10 or later:
 
 ```sh
 cd scripts
