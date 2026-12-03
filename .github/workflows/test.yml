@@ -17,6 +17,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run format:check
+      # The helper scripts' tests: no network or API key needed.
+      - run: npm ci --prefix scripts
+      - run: npm test --prefix scripts
       - run: npx playwright install --with-deps chromium
       - run: npm test
       # Keep the failed tests' screenshots and error details to debug from.

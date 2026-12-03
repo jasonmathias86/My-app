@@ -126,7 +126,12 @@ Claude Opus 5.5, Sonnet 5.5 and Haiku 5.5 and prints the time, tokens and
 cost of each (`npm run compare`; every run is a billed request).
 `weather.mts` is a tool-use example: Claude (Claude Opus 5.5) gets a
 `get_weather` tool backed by [Open-Meteo](https://open-meteo.com/) (free, no
-key) and says whether now is a good time for a walk (`npm run weather -- Leeds`).
+key) and says whether now is a good time for a walk, given the weather,
+daylight and local time (`npm run weather -- Leeds`). If Claude Opus 5.5
+declines, another model answers and the script says which.
+`npm test` in `scripts/` runs its tests (`scripts/test/`), with a stand-in
+for the Claude API and Open-Meteo, so they need no network or key; CI runs
+them too.
 
 To keep a key in a file instead of using `ant auth login`, put
 `ANTHROPIC_API_KEY=...` in `scripts/.env.local` (git ignores `.env` files);

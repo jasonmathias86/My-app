@@ -18,6 +18,8 @@ Pawsome: a one-page dog-walking site in plain HTML, CSS and JavaScript.
 - **`scripts/` is separate.** It has its own `package.json` (the Anthropic
   SDK) for helper scripts run by hand, such as `draft-reply.mjs`. Never
   import from it in the site or the tests, and never put an API key in it.
+  Its tests (`npm test --prefix scripts`, Node's test runner) use a stand-in
+  API and run in CI; they must never need the network or a real key.
 
 ## Commands
 
