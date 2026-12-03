@@ -139,7 +139,7 @@ tool-use loop works: Claude (Claude Sonnet 5) picks between two stub tools,
 text, not real code; a bad section number goes back to Claude as an error).
 `road_trip.py` plans a road trip with Claude (Claude Opus 5.5) and prints a
 summary of its reasoning as it goes (`display: "summarized"`, effort
-`high`). Its `get_weather` is a stub too: made-up weather, but the same
+`medium`). Its `get_weather` is a stub too: made-up weather, but the same
 city always gets the same report. There's no drive-time tool, so Claude
 estimates drive times and says so. Both need Python 3.10 or later:
 

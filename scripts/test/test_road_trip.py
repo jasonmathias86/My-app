@@ -29,7 +29,7 @@ class RoadTripTest(unittest.TestCase):
         self.assertEqual(body["model"], "claude-opus-5-5")
         self.assertEqual(body["max_tokens"], 16000)
         self.assertEqual(body["thinking"], {"type": "adaptive", "display": "summarized"})
-        self.assertEqual(body["output_config"], {"effort": "high"})
+        self.assertEqual(body["output_config"], {"effort": "medium"})
         self.assertIn("estimate them yourself", body["system"])
         [tool] = body["tools"]
         self.assertEqual(tool["name"], "get_weather")

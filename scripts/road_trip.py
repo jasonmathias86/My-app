@@ -80,7 +80,7 @@ def main(request: str) -> int:
             # Opus 5.5 always thinks; "summarized" returns a readable summary
             # of the reasoning instead of an empty thinking block.
             thinking={"type": "adaptive", "display": "summarized"},
-            output_config={"effort": "high"},  # low | medium | high | xhigh | max
+            output_config={"effort": "medium"},  # low | medium | high | xhigh | max
             tools=TOOLS,
             messages=messages,
         )
