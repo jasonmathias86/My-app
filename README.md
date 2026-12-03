@@ -137,13 +137,18 @@ them too.
 tool-use loop works: Claude (Claude Sonnet 5) picks between two stub tools,
 `get_weather` (hard-coded weather) and `lookup_building_code` (placeholder
 text, not real code; a bad section number goes back to Claude as an error).
-It needs Python 3.10 or later:
+`road_trip.py` plans a road trip with Claude (Claude Opus 5.5) and prints a
+summary of its reasoning as it goes (`display: "summarized"`, effort
+`high`). Its `get_weather` is a stub too: made-up weather, but the same
+city always gets the same report. There's no drive-time tool, so Claude
+estimates drive times and says so. Both need Python 3.10 or later:
 
 ```sh
 cd scripts
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python agent.py "What should I wear in Austin today?"
-.venv/bin/python -m unittest discover -s test   # its tests
+.venv/bin/python road_trip.py   # or add your own request in quotes
+.venv/bin/python -m unittest discover -s test   # their tests
 ```
 
 To keep a key in a file instead of using `ant auth login`, put
