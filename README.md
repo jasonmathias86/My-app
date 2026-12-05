@@ -181,6 +181,19 @@ billed request; run the check two or more times before trusting a score,
 since the same case can pass one run and fail the next. After changing
 `SKILL.md`, upload it again with `upload_skill.py skill_01...`.
 
+Golden cases marked `"smoke": true` (one per category) are the smoke
+eval: `--check test/golden.json --smoke` runs only those, and `--output`
+and `--comment` save the results as JSON and as a pull-request comment.
+`.github/workflows/prompt-eval.yml` runs it on pull requests that change
+the status report, its skill or its golden cases, comments the results and
+fails unless every smoke case passes. It needs the repository secrets
+`ANTHROPIC_API_KEY` and `STATUS_REPORT_SKILL_ID` and is skipped without
+them (and on pull requests from forks, which get no secrets). Each run is
+billed. It tests the pull request's script and golden cases against the
+uploaded skill, so upload a changed `SKILL.md` before relying on it. To
+block merging on a failure, make "Smoke eval" a required check in the
+branch's protection rules.
+
 ```sh
 .venv/bin/python upload_skill.py                   # prints skill_01...
 STATUS_REPORT_SKILL_ID=skill_01... .venv/bin/python status_report.py log.txt

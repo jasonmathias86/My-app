@@ -39,6 +39,9 @@ npx playwright test tests/photo-upload.spec.js:15 # one test, by file and line
 Tests open `index.html` over `file://`; no server is needed. CI
 (`.github/workflows/test.yml`) runs `npm test` on every pull request and on
 pushes to `main`, and must be green before merging.
+A second workflow (`.github/workflows/prompt-eval.yml`) runs the status
+report's smoke eval against the real API on pull requests that touch it;
+it's billed and is skipped unless the repository has its two secrets.
 
 Formatting is Prettier (pinned in `package.json`, settings in
 `.prettierrc.json`): `npm run format` rewrites files, `npm run format:check`

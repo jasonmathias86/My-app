@@ -1,0 +1,88 @@
+name: Prompt eval
+
+# Runs the status report's smoke cases (one per category in
+# scripts/test/golden.json) against the real Claude API, comments the results
+# on the pull request, and fails unless every case passes. Each run is billed.
+#
+# It needs two repository secrets: ANTHROPIC_API_KEY and
+# STATUS_REPORT_SKILL_ID (the id upload_skill.py prints). Without them, or on a
+# pull request from a fork, which gets no secrets, the eval is skipped and the
+# check passes. Make "Smoke eval" a required check in branch protection, or a
+# failure is only a warning.
+
+on:
+  pull_request:
+    paths:
+      - scripts/status_report.py
+      - scripts/status-report-skill/**
+      - scripts/test/golden.json
+      - scripts/requirements.txt
+      - .github/workflows/prompt-eval.yml
+
+jobs:
+  eval:
+    name: Smoke eval
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Check for the secrets
+        id: secrets
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          STATUS_REPORT_SKILL_ID: ${{ secrets.STATUS_REPORT_SKILL_ID }}
+        run: |
+          if [ -n "$ANTHROPIC_API_KEY" ] && [ -n "$STATUS_REPORT_SKILL_ID" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Skipped: add the ANTHROPIC_API_KEY and STATUS_REPORT_SKILL_ID secrets to run the eval."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.secrets.outputs.ready == 'true'
+        uses: actions/checkout@v4
+      - if: steps.secrets.outputs.ready == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - if: steps.secrets.outputs.ready == 'true'
+        run: pip install -r scripts/requirements.txt
+
+      # Runs the smoke cases, saves the results and writes the comment. Its exit
+      # code is recorded rather than failing here, so the comment still posts.
+      - name: Run the smoke cases
+        id: eval
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          STATUS_REPORT_SKILL_ID: ${{ secrets.STATUS_REPORT_SKILL_ID }}
+        run: |
+          if python scripts/status_report.py --check scripts/test/golden.json --smoke \
+              --output eval-results.json --comment comment.md; then
+            echo "passed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "passed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Post the results on the pull request
+        if: steps.secrets.outputs.ready == 'true' && hashFiles('comment.md') != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: gh pr comment ${{ github.event.pull_request.number }} --body-file comment.md
+
+      - name: Keep the results
+        if: steps.secrets.outputs.ready == 'true' && hashFiles('eval-results.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-results
+          path: eval-results.json
+          retention-days: 30
+
+      - name: Fail unless every smoke case passed
+        if: steps.secrets.outputs.ready == 'true' && steps.eval.outputs.passed != 'true'
+        run: |
+          echo "::error::The smoke eval failed: see the comment on the pull request."
+          exit 1

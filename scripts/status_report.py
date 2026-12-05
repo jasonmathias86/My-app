@@ -17,6 +17,10 @@ Run from scripts/ (Python 3.10 or later):
     # Run every case in test/golden.json and compare with what it expects.
     # Each case is a billed request (more if the container pauses).
     .venv/bin/python status_report.py --check test/golden.json
+    # Only the smoke cases (one per category), as CI runs them, saving the
+    # results as JSON and as a pull-request comment.
+    .venv/bin/python status_report.py --check test/golden.json --smoke \\
+        --output results.json --comment comment.md
 
 Set STATUS_REPORT_SKILL_ID to that id, in your shell or in .env.local beside
 this file (git ignores it), along with ANTHROPIC_API_KEY unless you use
@@ -195,11 +199,24 @@ def differences(report: dict, expected: dict, log: str) -> list[tuple[str, str]]
     return problems
 
 
-def check(client: anthropic.Anthropic, skill_id: str, golden_path: str) -> int:
+def check(
+    client: anthropic.Anthropic,
+    skill_id: str,
+    golden_path: str,
+    smoke: bool = False,
+    output: str | None = None,
+    comment: str | None = None,
+) -> int:
+    """Run the golden cases (only those marked smoke, with smoke=True) and compare.
+    Every case must pass. output saves the results as JSON; comment writes them as
+    Markdown for a pull request."""
     cases = json.loads(Path(golden_path).read_text(encoding="utf-8"))
+    if smoke:
+        cases = [case for case in cases if case.get("smoke")]
     # Per category: how many cases, how many failed, and how often each field failed.
     # A score counts failures; this shows where they cluster.
     by_category: dict[str, dict] = {}
+    results = []
     for case in cases:
         label = f"{case['id']} ({case['category']})"
         tally = by_category.setdefault(case["category"], {"cases": 0, "failed": 0, "fields": {}})
@@ -208,6 +225,14 @@ def check(client: anthropic.Anthropic, skill_id: str, golden_path: str) -> int:
             problems = differences(generate_report(client, skill_id, case["log"]), case["expected"], case["log"])
         except ReportError as error:
             problems = [("no report", str(error))]
+        results.append(
+            {
+                "id": case["id"],
+                "category": case["category"],
+                "passed": not problems,
+                "problems": [{"field": field, "problem": problem} for field, problem in problems],
+            }
+        )
         if problems:
             tally["failed"] += 1
             for field, _ in problems:
@@ -222,14 +247,59 @@ def check(client: anthropic.Anthropic, skill_id: str, golden_path: str) -> int:
         fields = ", ".join(f"{field} ({n})" for field, n in tally["fields"].items())
         print(f"{category:<18}{tally['cases']:>6}{tally['failed']:>8}  {fields}".rstrip())
     print(f"\n{len(cases) - failed} of {len(cases)} cases passed.")
+
+    summary = {
+        "passed": failed == 0,
+        "cases_passed": len(cases) - failed,
+        "cases": len(cases),
+        "results": results,
+        "categories": by_category,
+    }
+    if output:
+        Path(output).write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    if comment:
+        Path(comment).write_text(markdown(summary, smoke), encoding="utf-8")
     return 0 if failed == 0 else 1
+
+
+def markdown(summary: dict, smoke: bool) -> str:
+    """The results as a pull-request comment."""
+
+    def cell(text: str) -> str:
+        return text.replace("|", "\\|").replace("\n", " ")
+
+    mark = "✅" if summary["passed"] else "❌"
+    lines = [
+        f"### {mark} Status report {'smoke ' if smoke else ''}eval: "
+        f"{summary['cases_passed']} of {summary['cases']} cases passed",
+        "",
+        "Every case must pass." if summary["passed"] else "Every case must pass, so this check fails.",
+        "",
+        "| Case | Category | Result |",
+        "|---|---|---|",
+    ]
+    for result in summary["results"]:
+        outcome = "pass" if result["passed"] else "; ".join(p["problem"] for p in result["problems"])
+        lines.append(f"| `{result['id']}` | {result['category']} | {cell(outcome)} |")
+    lines += [
+        "",
+        "The eval ran this pull request's `status_report.py` and golden cases against the uploaded "
+        "skill, not this pull request's `SKILL.md`. To test a `SKILL.md` change, upload it as a new "
+        "version first (`upload_skill.py skill_01...`).",
+    ]
+    return "\n".join(lines) + "\n"
 
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="Turn an activity log into a daily status report.")
     parser.add_argument("log", nargs="?", help="the log file (default: piped input, or a sample log)")
     parser.add_argument("--check", metavar="GOLDEN", help="run each case in this golden file and compare")
+    parser.add_argument("--smoke", action="store_true", help="with --check: only the cases marked smoke")
+    parser.add_argument("--output", metavar="FILE", help="with --check: save the results as JSON")
+    parser.add_argument("--comment", metavar="FILE", help="with --check: write the results as Markdown")
     args = parser.parse_args(argv)
+    if not args.check and (args.smoke or args.output or args.comment):
+        parser.error("--smoke, --output and --comment go with --check")
 
     skill_id = os.environ.get("STATUS_REPORT_SKILL_ID", "").strip()
     if not skill_id:
@@ -242,7 +312,7 @@ def main(argv: list[str]) -> int:
 
     client = anthropic.Anthropic()
     if args.check:
-        return check(client, skill_id, args.check)
+        return check(client, skill_id, args.check, smoke=args.smoke, output=args.output, comment=args.comment)
 
     log = read_log(args.log)
     try:

@@ -2,6 +2,7 @@
   {
     "id": "sample-log",
     "category": "typical",
+    "smoke": true,
     "log": "09:12 Refactored proposal sidebar\n10:45 Kickoff meeting with Riverside Pavilion stakeholders\n14:02 Added fact-check route\n15:30 Waiting on legal review of MSA",
     "expected": {
       "done": ["09:12", "10:45", "14:02"],
@@ -24,6 +25,7 @@
   {
     "id": "three-projects",
     "category": "multi_project",
+    "smoke": true,
     "log": "08:45 [Riverside] Sent revised floor plan to the client\n10:30 [Harbor app] Fixed login timeout bug\n13:00 [Riverside] Waiting on the venue to confirm capacity\n14:20 [Website] Published the pricing page\n16:10 [Harbor app] Waiting on App Store review of build 2.3",
     "expected": {
       "done": ["08:45", "10:30", "14:20"],
@@ -35,6 +37,7 @@
   {
     "id": "missed-deadline",
     "category": "missed_deadline",
+    "smoke": true,
     "log": "09:05 Drafted client deck outline\n12:20 Built pricing slides\n17:00 Missed the 17:00 deadline for the client deck: still waiting on Q3 figures from finance",
     "expected": {
       "done": ["09:05", "12:20"],
@@ -57,6 +60,7 @@
   {
     "id": "reassuring-note",
     "category": "missing_risk",
+    "smoke": true,
     "log": "09:20 Closed out the punch list for Riverside Pavilion\n11:45 Submitted the county permit renewal; the team does not anticipate any issues with the renewal\n15:00 Finished the monthly budget review",
     "expected": {
       "done": ["09:20", "11:45", "15:00"],

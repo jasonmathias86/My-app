@@ -4,6 +4,7 @@
 """
 
 import json
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -233,7 +234,8 @@ class GoldenFileTest(unittest.TestCase):
         self.assertEqual(len({case["id"] for case in cases}), len(cases), "ids must be unique")
         for case in cases:
             with self.subTest(case=case["id"]):
-                self.assertEqual(set(case), {"id", "category", "log", "expected"})
+                self.assertEqual(set(case) - {"smoke"}, {"id", "category", "log", "expected"})
+                self.assertIn(case.get("smoke", True), [True], "smoke is true or left out")
                 expected = case["expected"]
                 self.assertEqual(set(expected), {"done", "blockers", "status", "top_risk_keywords"})
                 self.assertIn(expected["status"], ["on_track", "at_risk", "delayed"])
@@ -245,6 +247,11 @@ class GoldenFileTest(unittest.TestCase):
                 self.assertEqual(expected["status"] == "on_track", not expected["blockers"])
                 if expected["blockers"]:
                     self.assertTrue(expected["top_risk_keywords"])
+
+    def test_smoke_cases_cover_each_category_once(self):
+        cases = golden_cases()
+        smoke = [case["category"] for case in cases if case.get("smoke")]
+        self.assertEqual(sorted(smoke), sorted({case["category"] for case in cases}))
 
     def test_covers_the_categories(self):
         categories = {case["category"] for case in golden_cases()}
@@ -334,6 +341,77 @@ class CheckTest(unittest.TestCase):
         self.assertIn(f"FAIL {cases[0]['id']} ({cases[0]['category']}): top_risk_source", run.stdout)
         self.assertIn("isn't in the log", run.stdout)
         self.assertEqual(table(run.stdout)[cases[0]["category"]][2], "top_risk_source (1)")
+
+    def test_smoke_runs_only_the_smoke_cases(self):
+        smoke = [case for case in golden_cases() if case.get("smoke")]
+        run, requests = run_script(
+            STATUS_REPORT, [matching_report(case) for case in smoke], args=["--check", str(GOLDEN), "--smoke"], env=SKILL
+        )
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertEqual(len(requests), len(smoke))
+        for body, case in zip(requests, smoke):
+            self.assertTrue(body["messages"][0]["content"].endswith("\n\n" + case["log"]))
+        self.assertIn(f"{len(smoke)} of {len(smoke)} cases passed.", run.stdout)
+
+    def run_with_files(self, steps, smoke=True):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
+        output, comment = tmp / "results.json", tmp / "comment.md"
+        args = ["--check", str(GOLDEN), "--output", str(output), "--comment", str(comment)]
+        run, requests = run_script(STATUS_REPORT, steps, args=args + (["--smoke"] if smoke else []), env=SKILL)
+        return run, json.loads(output.read_text()), comment.read_text()
+
+    def test_saves_the_results_as_json_and_markdown_when_all_pass(self):
+        smoke = [case for case in golden_cases() if case.get("smoke")]
+        run, results, comment = self.run_with_files([matching_report(case) for case in smoke])
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertIs(results["passed"], True)
+        self.assertEqual((results["cases_passed"], results["cases"]), (len(smoke), len(smoke)))
+        self.assertEqual([r["id"] for r in results["results"]], [case["id"] for case in smoke])
+        self.assertTrue(all(r["passed"] and r["problems"] == [] for r in results["results"]))
+        self.assertTrue(comment.startswith(f"### ✅ Status report smoke eval: {len(smoke)} of {len(smoke)} cases passed\n"))
+        self.assertIn(f"| `{smoke[0]['id']}` | {smoke[0]['category']} | pass |", comment)
+        self.assertIn("not this pull request's `SKILL.md`", comment)
+
+    def test_saves_the_failures_with_their_fields(self):
+        smoke = [case for case in golden_cases() if case.get("smoke")]
+        steps = [matching_report(case) for case in smoke]
+        # A "|" in a problem would break the Markdown table, so it's escaped.
+        steps[0] = matching_report(smoke[0], status="delayed", top_risk="legal | MSA")
+        steps[1] = {"stop": "refusal", "text": "No"}
+        run, results, comment = self.run_with_files(steps)
+        self.assertEqual(run.returncode, 1)
+        self.assertIs(results["passed"], False)
+        self.assertEqual(results["cases_passed"], len(smoke) - 2)
+        first, second = results["results"][0], results["results"][1]
+        self.assertEqual([p["field"] for p in first["problems"]], ["status"])
+        self.assertEqual(second["problems"], [{"field": "no report", "problem": "Stopped early: refusal"}])
+        self.assertEqual(results["categories"][smoke[1]["category"]]["fields"], {"no report": 1})
+        self.assertTrue(comment.startswith(f"### ❌ Status report smoke eval: {len(smoke) - 2} of {len(smoke)} cases passed\n"))
+        self.assertIn("Every case must pass, so this check fails.", comment)
+        self.assertIn(f"| `{smoke[0]['id']}` | {smoke[0]['category']} | status is delayed, expected at_risk |", comment)
+        self.assertIn(f"| `{smoke[1]['id']}` | {smoke[1]['category']} | Stopped early: refusal |", comment)
+
+    def test_escapes_a_pipe_in_a_problem(self):
+        smoke = [case for case in golden_cases() if case.get("smoke")]
+        steps = [matching_report(case) for case in smoke]
+        steps[0] = matching_report(smoke[0], top_risk="a | b")
+        run, results, comment = self.run_with_files(steps)
+        self.assertIn("top_risk is 'a \\| b', expected", comment)
+
+    def test_the_full_run_is_not_called_smoke(self):
+        cases = golden_cases()
+        run, results, comment = self.run_with_files([matching_report(case) for case in cases], smoke=False)
+        self.assertEqual(results["cases"], len(cases))
+        self.assertTrue(comment.startswith("### ✅ Status report eval:"))
+
+    def test_smoke_output_and_comment_need_check(self):
+        for flag in (["--smoke"], ["--output", "x.json"], ["--comment", "x.md"]):
+            with self.subTest(flag=flag[0]):
+                run, requests = run_script(STATUS_REPORT, [REPORT], args=flag, env=SKILL)
+                self.assertEqual(run.returncode, 2)
+                self.assertIn("go with --check", run.stderr)
+                self.assertEqual(len(requests), 0)
 
     def test_top_risk_keywords_match_any_case(self):
         case = golden_cases()[0]
