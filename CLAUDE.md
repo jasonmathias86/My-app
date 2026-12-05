@@ -18,10 +18,12 @@ Pawsome: a one-page dog-walking site in plain HTML, CSS and JavaScript.
 - **`scripts/` is separate.** It has its own `package.json` (the Anthropic
   SDK) for helper scripts run by hand, such as `draft-reply.mjs`. Never
   import from it in the site or the tests, and never put an API key in it.
-  `agent.py` is Python (pinned in `scripts/requirements.txt`, installed in
-  `scripts/.venv`). Its tests (`npm test --prefix scripts` for the Node
-  scripts, `python -m unittest discover -s scripts/test` for `agent.py`) use
-  a stand-in API and run in CI; they must never need the network or a real
+  `agent.py`, `road_trip.py`, `upload_skill.py` and `status_report.py` are
+  Python (pinned in `scripts/requirements.txt`, installed in
+  `scripts/.venv`). Its tests
+  (`npm test --prefix scripts` for the Node scripts,
+  `python -m unittest discover -s scripts/test` for the Python ones) use a
+  stand-in API and run in CI; they must never need the network or a real
   key.
 
 ## Commands
@@ -37,6 +39,9 @@ npx playwright test tests/photo-upload.spec.js:15 # one test, by file and line
 Tests open `index.html` over `file://`; no server is needed. CI
 (`.github/workflows/test.yml`) runs `npm test` on every pull request and on
 pushes to `main`, and must be green before merging.
+A second workflow (`.github/workflows/prompt-eval.yml`) runs the status
+report's smoke eval against the real API on pull requests that touch it;
+it's billed and is skipped unless the repository has its two secrets.
 
 Formatting is Prettier (pinned in `package.json`, settings in
 `.prettierrc.json`): `npm run format` rewrites files, `npm run format:check`

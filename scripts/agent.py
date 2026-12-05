@@ -1,8 +1,10 @@
 """A minimal tool-use agent loop in Python, for learning how one works.
 
-Claude (Claude Sonnet 5) gets a get_weather tool, asks for it, and this
-script runs the tool and sends the result back until Claude answers. The
-weather is hard-coded; in a real app run_tool would call an API or a
+Claude (Claude Sonnet 5) gets two tools, get_weather and
+lookup_building_code, picks the one the question needs, and this script
+runs it and sends the result back until Claude answers. Both tools are
+stubs: the weather is hard-coded and the building code holds placeholder
+text, not real code. In a real app run_tool would call an API or a
 database (see weather.mts for a version that fetches real weather).
 
 Run from scripts/ (Python 3.10 or later):
@@ -15,6 +17,7 @@ this file (git ignores it). A key exported in your shell wins over both.
 Tests: test/test_agent.py.
 """
 
+import re
 import sys
 from pathlib import Path
 
@@ -39,7 +42,44 @@ TOOLS = [
             "additionalProperties": False,
         },
         "strict": True,
-    }
+    },
+    {
+        "name": "lookup_building_code",
+        "description": (
+            "Look up one section of the building code by its section number and return its text, "
+            "plus the numbers of any subsections. Use it before stating any code requirement; don't "
+            "quote code from memory, since editions and local amendments differ. If the section "
+            "doesn't exist, the tool returns an error; try the parent section (e.g. 1011.5 for 1011.5.2)."
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "enum": ["IBC", "IRC"],
+                    "description": (
+                        "Which code: IBC (International Building Code) or IRC "
+                        "(International Residential Code, one- and two-family dwellings)."
+                    ),
+                },
+                "edition": {
+                    "type": "string",
+                    "enum": ["2021", "2024"],
+                    "description": "Code edition year. Use the one the user's jurisdiction has adopted; ask if unknown.",
+                },
+                "section": {
+                    "type": "string",
+                    "description": (
+                        "Section number only, without the code name or the word 'Section', "
+                        "e.g. 1011.5.2 or R311.7.5.1."
+                    ),
+                },
+            },
+            "required": ["code", "edition", "section"],
+            "additionalProperties": False,
+        },
+        "strict": True,
+    },
 ]
 
 
@@ -47,9 +87,36 @@ def get_weather(city: str) -> str:
     return f"Weather in {city}: 95F, sunny"  # hard-coded: call a real API here
 
 
+# A stand-in for a real code database: placeholder text only, never real code.
+# (code, edition, section) -> (text, subsection numbers)
+BUILDING_CODE = {
+    ("IBC", "2021", "1011.5"): ("[placeholder text for IBC 2021 section 1011.5]", ["1011.5.1", "1011.5.2"]),
+    ("IBC", "2021", "1011.5.2"): ("[placeholder text for IBC 2021 section 1011.5.2]", []),
+    ("IRC", "2021", "R311.7.5.1"): ("[placeholder text for IRC 2021 section R311.7.5.1]", []),
+}
+# A section number: an optional capital letter, then numbers separated by dots.
+SECTION_FORMAT = re.compile(r"[A-Z]?[0-9]+(\.[0-9]+)*")
+
+
+def lookup_building_code(code: str, edition: str, section: str) -> str:
+    # Checked here rather than with a schema "pattern": a clear error goes
+    # back to Claude, which can correct the number and try again.
+    if not SECTION_FORMAT.fullmatch(section):
+        raise ValueError(f"'{section}' isn't a section number: send only the number, e.g. 1011.5.2")
+    found = BUILDING_CODE.get((code, edition, section))
+    if found is None:
+        hint = f"; try the parent section {section.rsplit('.', 1)[0]}" if "." in section else ""
+        raise LookupError(f"{code} {edition} has no section {section}{hint}")
+    text, subsections = found
+    result = f"{code} {edition} section {section}: {text}"
+    if subsections:
+        result += f" Subsections: {', '.join(subsections)}."
+    return result
+
+
 # run_tool maps the tool name Claude asks for to your code. Keep it in step
 # with TOOLS: the input's keys match the function's parameters.
-HANDLERS = {"get_weather": get_weather}
+HANDLERS = {"get_weather": get_weather, "lookup_building_code": lookup_building_code}
 
 
 def run_tool(name: str, tool_input: dict) -> str:

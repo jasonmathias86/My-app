@@ -134,15 +134,75 @@ for the Claude API and Open-Meteo, so they need no network or key; CI runs
 them too.
 
 `agent.py` is the same idea in Python, kept minimal for learning how a
-tool-use loop works: Claude (Claude Sonnet 5) calls a `get_weather` tool
-whose answer is hard-coded. It needs Python 3.10 or later:
+tool-use loop works: Claude (Claude Sonnet 5) picks between two stub tools,
+`get_weather` (hard-coded weather) and `lookup_building_code` (placeholder
+text, not real code; a bad section number goes back to Claude as an error).
+`road_trip.py` plans a road trip with Claude (Claude Opus 5.5) and prints a
+summary of its reasoning as it goes (`display: "summarized"`, effort
+`medium`). Its `get_weather` is a stub too: made-up weather, but the same
+city always gets the same report. There's no drive-time tool, so Claude
+estimates drive times and says so. Both need Python 3.10 or later:
 
 ```sh
 cd scripts
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python agent.py "What should I wear in Austin today?"
-.venv/bin/python -m unittest discover -s test   # its tests
+.venv/bin/python road_trip.py   # or add your own request in quotes
+.venv/bin/python -m unittest discover -s test   # their tests
 ```
+
+`status-report-skill/` is an Agent Skill: a `SKILL.md` telling Claude how
+to turn an activity log into a daily status report (Done, Blockers and a
+two-sentence Summary). `upload_skill.py` uploads it and prints its id; run
+it again with that id after you change the folder, and it adds a new
+version instead of a second skill. It checks `SKILL.md`'s frontmatter
+first and skips hidden files, so keep secrets out of the folder.
+`status_report.py` then has Claude (Claude Opus 5.5) run the skill in a
+code-execution container on a log you give it (a file, piped in, or a
+sample). The report comes back as JSON (structured output), so it can be
+piped to `jq`: `done` and `blockers` (each entry with its time), a
+two-sentence `summary`, `top_risk_source` (the log entry that shows the
+risk, quoted before the risk is named), a `top_risk` (or `null`) and a
+`status` of `on_track`, `at_risk` or `delayed`. A reassuring note ("no
+issues expected") isn't a risk. It warns if the status is `on_track` while
+there are blockers, or if the quote isn't in the log.
+
+`--check test/golden.json` runs every case in the golden file and prints
+PASS or FAIL for each: the entries under `done` and `blockers` must match
+by time, `status` must match, and `top_risk` must mention one of the
+expected keywords (or be `null` when none are given), with its quote
+found in the log. It ends with a
+table of each category's cases, failures and the fields that failed, so
+you can see where failures cluster. Each case has an
+`id` and a `category`: `typical`, `multi_project`, `missed_deadline`, and
+`missing_risk` (nothing is blocked: either the log still shows a risk, or
+it only has a reassuring note, so the answer is `null`). Each case is a
+billed request; run the check two or more times before trusting a score,
+since the same case can pass one run and fail the next. After changing
+`SKILL.md`, upload it again with `upload_skill.py skill_01...`.
+
+Golden cases marked `"smoke": true` (one per category) are the smoke
+eval: `--check test/golden.json --smoke` runs only those, and `--output`
+and `--comment` save the results as JSON and as a pull-request comment.
+`.github/workflows/prompt-eval.yml` runs it on pull requests that change
+the status report, its skill or its golden cases, comments the results and
+fails unless every smoke case passes. It needs the repository secrets
+`ANTHROPIC_API_KEY` and `STATUS_REPORT_SKILL_ID` and is skipped without
+them (and on pull requests from forks, which get no secrets). Each run is
+billed. It tests the pull request's script and golden cases against the
+uploaded skill, so upload a changed `SKILL.md` before relying on it. To
+block merging on a failure, make "Smoke eval" a required check in the
+branch's protection rules.
+
+```sh
+.venv/bin/python upload_skill.py                   # prints skill_01...
+STATUS_REPORT_SKILL_ID=skill_01... .venv/bin/python status_report.py log.txt
+STATUS_REPORT_SKILL_ID=skill_01... .venv/bin/python status_report.py --check test/golden.json
+.venv/bin/python upload_skill.py skill_01...       # after editing SKILL.md
+```
+
+The id can also go in `.env.local` as `STATUS_REPORT_SKILL_ID=...`. Uploads,
+reports and checks are billed requests; the tests use a stand-in API.
 
 To keep a key in a file instead of using `ant auth login`, put
 `ANTHROPIC_API_KEY=...` in `scripts/.env.local` (git ignores `.env` files);
