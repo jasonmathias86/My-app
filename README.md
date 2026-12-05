@@ -168,7 +168,9 @@ while there are blockers.
 `--check test/golden.json` runs every case in the golden file and prints
 PASS or FAIL for each: the entries under `done` and `blockers` must match
 by time, `status` must match, and `top_risk` must mention one of the
-expected keywords (or be `null` when none are given). Each case has an
+expected keywords (or be `null` when none are given). It ends with a
+table of each category's cases, failures and the fields that failed, so
+you can see where failures cluster. Each case has an
 `id` and a `category`: `typical`, `multi_project`, `missed_deadline`, and
 `missing_risk` (nothing is blocked, but the log still shows a risk). Each
 case is a billed request.

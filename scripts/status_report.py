@@ -144,40 +144,53 @@ def generate_report(client: anthropic.Anthropic, skill_id: str, log: str) -> dic
     raise ReportError(f"Still paused after {MAX_REQUESTS} requests.")
 
 
-def differences(report: dict, expected: dict) -> list[str]:
-    """How a report differs from a golden case's expectations; empty if it matches."""
+def differences(report: dict, expected: dict) -> list[tuple[str, str]]:
+    """How a report differs from a golden case's expectations, as (field, problem) pairs;
+    empty if it matches."""
     problems = []
     for field in ("done", "blockers"):
         got = sorted(item["time"] for item in report[field])
         if got != sorted(expected[field]):
-            problems.append(f"{field} has {got or 'nothing'}, expected {sorted(expected[field]) or 'nothing'}")
+            problems.append((field, f"{field} has {got or 'nothing'}, expected {sorted(expected[field]) or 'nothing'}"))
     if report["status"] != expected["status"]:
-        problems.append(f"status is {report['status']}, expected {expected['status']}")
+        problems.append(("status", f"status is {report['status']}, expected {expected['status']}"))
     keywords = expected["top_risk_keywords"]
     risk = report["top_risk"]
     if not keywords and risk is not None:
-        problems.append(f"top_risk is {risk!r}, expected null")
+        problems.append(("top_risk", f"top_risk is {risk!r}, expected null"))
     elif keywords and not (risk and any(k.lower() in risk.lower() for k in keywords)):
-        problems.append(f"top_risk is {risk!r}, expected a mention of {' or '.join(keywords)}")
+        problems.append(("top_risk", f"top_risk is {risk!r}, expected a mention of {' or '.join(keywords)}"))
     return problems
 
 
 def check(client: anthropic.Anthropic, skill_id: str, golden_path: str) -> int:
     cases = json.loads(Path(golden_path).read_text(encoding="utf-8"))
-    passed = 0
+    # Per category: how many cases, how many failed, and how often each field failed.
+    # A score counts failures; this shows where they cluster.
+    by_category: dict[str, dict] = {}
     for case in cases:
         label = f"{case['id']} ({case['category']})"
+        tally = by_category.setdefault(case["category"], {"cases": 0, "failed": 0, "fields": {}})
+        tally["cases"] += 1
         try:
             problems = differences(generate_report(client, skill_id, case["log"]), case["expected"])
         except ReportError as error:
-            problems = [str(error)]
+            problems = [("no report", str(error))]
         if problems:
-            print(f"FAIL {label}: " + "; ".join(problems))
+            tally["failed"] += 1
+            for field, _ in problems:
+                tally["fields"][field] = tally["fields"].get(field, 0) + 1
+            print(f"FAIL {label}: " + "; ".join(problem for _, problem in problems))
         else:
-            passed += 1
             print(f"PASS {label}")
-    print(f"{passed} of {len(cases)} cases passed.")
-    return 0 if passed == len(cases) else 1
+
+    failed = sum(tally["failed"] for tally in by_category.values())
+    print(f"\n{'Category':<18}{'Cases':>6}{'Failed':>8}  Fields that failed")
+    for category, tally in by_category.items():
+        fields = ", ".join(f"{field} ({n})" for field, n in tally["fields"].items())
+        print(f"{category:<18}{tally['cases']:>6}{tally['failed']:>8}  {fields}".rstrip())
+    print(f"\n{len(cases) - failed} of {len(cases)} cases passed.")
+    return 0 if failed == 0 else 1
 
 
 def main(argv: list[str]) -> int:

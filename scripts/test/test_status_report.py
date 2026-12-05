@@ -184,6 +184,19 @@ def matching_report(case, **changes):
     return {"stop": "end_turn", "text": json.dumps({**report, **changes})}
 
 
+def table(stdout):
+    """The --check summary table as {category: [cases, failed, fields that failed]}."""
+    lines = stdout.splitlines()
+    start = next(i for i, line in enumerate(lines) if line.startswith("Category"))
+    rows = {}
+    for line in lines[start + 1 :]:
+        if not line.strip():
+            break
+        category, cases, failed, *fields = line.split(None, 3)
+        rows[category] = [cases, failed, fields[0] if fields else ""]
+    return rows
+
+
 class GoldenFileTest(unittest.TestCase):
     """golden.json itself: a broken case would make --check pass or fail for the wrong reason."""
 
@@ -227,6 +240,9 @@ class CheckTest(unittest.TestCase):
         for case in cases:
             self.assertIn(f"PASS {case['id']} ({case['category']})", run.stdout)
         self.assertIn(f"{len(cases)} of {len(cases)} cases passed.", run.stdout)
+        rows = table(run.stdout)
+        self.assertEqual(rows["typical"], ["2", "0", ""])
+        self.assertEqual(set(rows), {case["category"] for case in cases})
 
     def test_a_mismatch_fails_that_case_and_says_why(self):
         cases = golden_cases()
@@ -245,6 +261,12 @@ class CheckTest(unittest.TestCase):
         self.assertIn("done has ['08:45'], expected", line)
         self.assertIn("blockers has nothing, expected", line)
         self.assertIn(f"{len(cases) - 3} of {len(cases)} cases passed.", run.stdout)
+        # The table sorts the failures by category and by the field that failed.
+        rows = table(run.stdout)
+        self.assertEqual(rows["typical"], ["2", "2", "status (1), top_risk (2)"])
+        self.assertEqual(rows["multi_project"], ["1", "1", "done (1), blockers (1)"])
+        self.assertEqual(rows["missed_deadline"], ["1", "0", ""])
+        self.assertEqual(rows["missing_risk"], ["1", "0", ""])
 
     def test_an_entry_under_the_wrong_heading_fails_even_if_the_counts_match(self):
         cases = golden_cases()
@@ -284,6 +306,7 @@ class CheckTest(unittest.TestCase):
         self.assertIn(f"FAIL {cases[0]['id']} ({cases[0]['category']}): Stopped early: refusal", run.stdout)
         self.assertEqual(len(requests), len(cases))
         self.assertIn(f"{len(cases) - 1} of {len(cases)} cases passed.", run.stdout)
+        self.assertEqual(table(run.stdout)[cases[0]["category"]][2], "no report (1)")
 
 
 if __name__ == "__main__":
