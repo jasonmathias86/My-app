@@ -30,6 +30,20 @@ from Google Fonts in `index.html`. They're set as `--font-heading` and
 `--font-body` in `css/styles.css`; if the fonts can't load, the page falls back
 to Georgia and the system font.
 
+## Walk weather
+
+The hero shows the current weather in Austin (`js/weather.js`): the
+temperature, the conditions, a line on what that means for a walk (storms,
+heat at 90°F or more, cold at 35°F or less, rain, or good walking weather) and
+the time of the reading. It comes straight from
+[Open-Meteo](https://open-meteo.com/), which is free and needs no key, so
+visitors cost nothing and Claude isn't involved.
+
+The request names Austin's fixed coordinates, never the visitor's location,
+but Open-Meteo does see each visitor's IP address, as Google Fonts already
+does. The card stays hidden until a usable answer arrives, so with JavaScript
+off, offline, or on any error, the page just has no weather card.
+
 ## Palette and contrast (WCAG 2.1)
 
 | Token | Light | Dark | Contrast measured against |

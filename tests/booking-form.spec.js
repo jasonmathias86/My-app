@@ -14,6 +14,7 @@ const {
   pickFile,
   photoResult,
   makeImage,
+  blockWeather,
   PAGE_URL,
 } = require('./helpers');
 
@@ -184,6 +185,7 @@ base.test('if the script fails partway, data-ready stays unset and the fallback 
   // form.dataset.ready = 'true' must be the script's last line: set earlier,
   // a later error would leave a form that neither script nor fallback answers.
   // (Uses Playwright's own test: this one expects a page error.)
+  await blockWeather(page);
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.addInitScript(() => {

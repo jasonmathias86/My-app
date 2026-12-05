@@ -40,8 +40,9 @@ scope=specs
 case "$rel" in
   js/photo-upload.js) set -- tests/photo-upload.spec.js tests/booking-form.spec.js tests/helpers.spec.js ;;
   js/app.js) set -- tests/theme.spec.js ;;
-  css/styles.css) set -- tests/palette.spec.js tests/theme.spec.js tests/booking-form.spec.js tests/photo-upload.spec.js ;;
-  index.html) set -- tests/booking-form.spec.js tests/theme.spec.js tests/photo-upload.spec.js tests/helpers.spec.js ;;
+  js/weather.js) set -- tests/weather.spec.js tests/helpers.spec.js ;;
+  css/styles.css) set -- tests/palette.spec.js tests/theme.spec.js tests/booking-form.spec.js tests/photo-upload.spec.js tests/weather.spec.js ;;
+  index.html) set -- tests/booking-form.spec.js tests/theme.spec.js tests/photo-upload.spec.js tests/helpers.spec.js tests/weather.spec.js ;;
   README.md) set -- tests/palette.spec.js ;;
   # config.spec.js tests the hook, CI and settings, and expects Prettier's output.
   .claude/settings.json | .claude/hooks/* | .github/workflows/* | .prettierrc.json | .prettierignore)

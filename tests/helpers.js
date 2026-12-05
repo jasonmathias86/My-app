@@ -21,11 +21,42 @@ function watchPageErrors(page) {
   };
 }
 
+// js/weather.js asks Open-Meteo for Austin's weather. Tests never reach the
+// real service: blockWeather() fails the request (the card then stays
+// hidden), and weather.spec.js answers it with routeWeather() instead. A
+// route added later takes priority, so routeWeather() overrides the block.
+const WEATHER_URL = 'https://api.open-meteo.com/**';
+
+function blockWeather(page) {
+  // Its own error code, so a test can tell this block from a real network
+  // failure.
+  return page.route(WEATHER_URL, (route) => route.abort('blockedbyclient'));
+}
+
+// Answers the weather request with `body` (an object is sent as JSON) and
+// `status`, as Open-Meteo would, CORS header included. Returns the requests
+// it answered.
+async function routeWeather(page, body, { status = 200 } = {}) {
+  const requests = [];
+  await page.route(WEATHER_URL, (route) => {
+    requests.push(route.request().url());
+    return route.fulfill({
+      status,
+      headers: { 'access-control-allow-origin': '*' },
+      contentType: 'application/json',
+      body: typeof body === 'string' ? body : JSON.stringify(body),
+    });
+  });
+  return requests;
+}
+
 // Playwright's `test`, plus a check that fails any test whose page threw an
-// uncaught error, so a broken script can't go unnoticed. Specs that open the
-// page import `test` from here.
+// uncaught error, so a broken script can't go unnoticed, and the weather
+// request blocked so no test depends on the network. Specs that open the page
+// import `test` from here.
 const test = base.test.extend({
   page: async ({ page }, use) => {
+    await blockWeather(page);
     const watch = watchPageErrors(page);
     await use(page);
     watch.assertNone();
@@ -334,6 +365,8 @@ module.exports = {
   test,
   expect,
   watchPageErrors,
+  blockWeather,
+  routeWeather,
   PAGE_URL,
   holdDecoding,
   releaseDecoding,

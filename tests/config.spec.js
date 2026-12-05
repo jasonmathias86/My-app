@@ -158,11 +158,12 @@ test('the hook picks the specs that cover each edited file', () => {
     'tests/photo-upload.spec.js tests/booking-form.spec.js tests/helpers.spec.js'
   );
   expect(planFor(inRepo('js/app.js'))).toBe('tests/theme.spec.js');
+  expect(planFor(inRepo('js/weather.js'))).toBe('tests/weather.spec.js tests/helpers.spec.js');
   expect(planFor(inRepo('css/styles.css'))).toBe(
-    'tests/palette.spec.js tests/theme.spec.js tests/booking-form.spec.js tests/photo-upload.spec.js'
+    'tests/palette.spec.js tests/theme.spec.js tests/booking-form.spec.js tests/photo-upload.spec.js tests/weather.spec.js'
   );
   expect(planFor(inRepo('index.html'))).toBe(
-    'tests/booking-form.spec.js tests/theme.spec.js tests/photo-upload.spec.js tests/helpers.spec.js'
+    'tests/booking-form.spec.js tests/theme.spec.js tests/photo-upload.spec.js tests/helpers.spec.js tests/weather.spec.js'
   );
   expect(planFor(inRepo('README.md')), 'the palette tests read its table').toBe('tests/palette.spec.js');
   expect(planFor(inRepo('tests/theme.spec.js'))).toBe('tests/theme.spec.js');

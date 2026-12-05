@@ -35,6 +35,7 @@
     <link rel="stylesheet" href="css/styles.css" />
     <script src="js/app.js" defer></script>
     <script src="js/photo-upload.js" defer></script>
+    <script src="js/weather.js" defer></script>
   </head>
   <body>
     <header class="site-header">
@@ -90,6 +91,14 @@
             <a href="#contact" class="btn btn-primary">Book a walk</a>
             <a href="#services" class="btn btn-secondary">See our services</a>
           </div>
+          <!-- Filled in and shown by js/weather.js once Open-Meteo answers; it
+             stays hidden with JavaScript off or when the weather can't load. -->
+          <aside class="card weather" aria-labelledby="weather-title" hidden>
+            <h2 id="weather-title">Walk weather in Austin</h2>
+            <p class="weather-now"></p>
+            <p class="weather-advice"></p>
+            <p class="weather-time"></p>
+          </aside>
         </div>
       </section>
 

@@ -127,7 +127,22 @@ converted file in place of the original, and calls `sendBooking(data)`.
 Messages are shown by setting the text of `.photo-status`, `.form-note` or
 `.form-error`.
 
+### Walk weather (`js/weather.js`, one IIFE)
+
+One `XMLHttpRequest` to Open-Meteo for Austin's fixed coordinates (°F, Austin
+time). The `.weather` card in the hero starts `hidden` and is shown only once
+the reply has a numeric temperature and weather code; on an error, a non-2xx
+status, bad JSON, a timeout or JavaScript off, it stays hidden. It's not a live
+region, so nothing is announced when it fills in.
+
 ## Rules that matter
+
+### Walk weather privacy
+
+- Ask only for Austin's fixed coordinates. Never use the Geolocation API or
+  send anything about the visitor: Open-Meteo already sees their IP address.
+- No key and no Claude: it runs in every visitor's browser, so it must stay
+  free to call.
 
 ### Photo upload privacy
 
@@ -193,7 +208,10 @@ copy and you must update the others:
   photo each one finally holds (or `null` for none; more than one is an
   error).
 - Import `test` and `expect` from `./helpers`, not `@playwright/test`: that
-  `test` fails any test whose page throws an uncaught error.
+  `test` fails any test whose page throws an uncaught error, and blocks the
+  weather request so no test reaches Open-Meteo. A test that opens the page
+  with Playwright's own `test` must call `blockWeather(page)` first; to show
+  the card, answer the request with `routeWeather(page, body)`.
 - Use `submit()` for a submit that should go through: it fails if the form
   didn't actually submit.
 - Make test images in the test (`makeImage`, `bigPng`, `withExifOrientation`,

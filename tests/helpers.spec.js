@@ -18,6 +18,7 @@ const {
   holdDecoding,
   releaseDecoding,
   crc32,
+  blockWeather,
   PAGE_URL,
 } = require('./helpers');
 
@@ -218,7 +219,21 @@ test("pickFile() keeps the given type, even one that doesn't match the name", as
 
 // ---------- the uncaught-error check ----------
 
+// ---------- the weather block ----------
+
+test('the shared test blocks the weather request itself, so no test reaches Open-Meteo', async ({ page }) => {
+  const failed = page.waitForEvent('requestfailed', (request) =>
+    request.url().startsWith('https://api.open-meteo.com/')
+  );
+  await page.goto(PAGE_URL);
+  // ERR_BLOCKED_BY_CLIENT is blockWeather()'s own code (Chromium adds
+  // ".Inspector" for a request Playwright aborted): a real network failure
+  // would give another one.
+  expect((await failed).failure().errorText).toMatch(/^net::ERR_BLOCKED_BY_CLIENT\b/);
+});
+
 base.test('watchPageErrors() collects an uncaught page error, and assertNone() fails on it', async ({ page }) => {
+  await blockWeather(page);
   const watch = watchPageErrors(page);
   await page.goto(PAGE_URL);
   const error = page.waitForEvent('pageerror');

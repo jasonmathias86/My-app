@@ -397,6 +397,28 @@ a:hover {
   color: var(--color-text-muted);
 }
 
+/* Walk weather card in the hero (js/weather.js fills it in and shows it). */
+.weather {
+  max-width: 420px;
+  margin-top: 40px;
+}
+
+.weather h2 {
+  margin-bottom: 8px;
+  font-size: 1.125rem;
+}
+
+.weather .weather-now {
+  color: var(--color-text);
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+.weather .weather-time {
+  margin-top: 8px;
+  font-size: 0.875rem;
+}
+
 /* =========================================================
    Buttons & forms
    ========================================================= */
