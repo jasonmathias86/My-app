@@ -2,8 +2,9 @@
 
 Claude (Claude Opus 5.5) runs the skill uploaded by upload_skill.py in a
 code-execution container and answers in JSON (structured output): done,
-blockers, a two-sentence summary, the top risk and a status (on_track,
-at_risk or delayed). The JSON goes to stdout, so it can be piped to jq; what
+blockers, a two-sentence summary, the log entry that shows the top risk
+(quoted first, so the risk rests on it), the top risk and a status
+(on_track, at_risk or delayed). It warns if the quote isn't in the log. The JSON goes to stdout, so it can be piped to jq; what
 Claude ran in the container goes to stderr.
 
 Run from scripts/ (Python 3.10 or later):
@@ -60,9 +61,21 @@ REPORT_SCHEMA = {
             "description": "Entries that are waiting on someone or something; empty if none",
         },
         "summary": {"type": "string", "description": "Two sentences"},
+        # Before top_risk, so the evidence is found before the risk is named.
+        "top_risk_source": {
+            "anyOf": [{"type": "string"}, {"type": "null"}],
+            "description": (
+                "Quote, word for word, the log entry that shows the top risk. "
+                "null if no entry shows a risk."
+            ),
+        },
         "top_risk": {
             "anyOf": [{"type": "string"}, {"type": "null"}],
-            "description": "The one thing most likely to cause a delay, or null if nothing does",
+            "description": (
+                "The one thing most likely to cause a delay, as stated in top_risk_source. "
+                "null when top_risk_source is null. A routine or reassuring note "
+                "(e.g. 'no issues expected') is not a risk."
+            ),
         },
         "status": {
             "type": "string",
@@ -73,7 +86,7 @@ REPORT_SCHEMA = {
             ),
         },
     },
-    "required": ["done", "blockers", "summary", "top_risk", "status"],
+    "required": ["done", "blockers", "summary", "top_risk_source", "top_risk", "status"],
     "additionalProperties": False,
 }
 
@@ -144,7 +157,23 @@ def generate_report(client: anthropic.Anthropic, skill_id: str, log: str) -> dic
     raise ReportError(f"Still paused after {MAX_REQUESTS} requests.")
 
 
-def differences(report: dict, expected: dict) -> list[tuple[str, str]]:
+def normalized(text: str) -> str:
+    return " ".join(text.lower().split())
+
+
+def unsupported_risk(report: dict, log: str) -> str | None:
+    """Why the top risk isn't backed by the log, or None if it is (or there's no risk)."""
+    source, risk = report["top_risk_source"], report["top_risk"]
+    if source is None and risk is not None:
+        return "top_risk is set but top_risk_source is null"
+    if source is not None and risk is None:
+        return "top_risk_source is set but top_risk is null"
+    if source is not None and normalized(source) not in normalized(log):
+        return f"top_risk_source {source!r} isn't in the log"
+    return None
+
+
+def differences(report: dict, expected: dict, log: str) -> list[tuple[str, str]]:
     """How a report differs from a golden case's expectations, as (field, problem) pairs;
     empty if it matches."""
     problems = []
@@ -160,6 +189,9 @@ def differences(report: dict, expected: dict) -> list[tuple[str, str]]:
         problems.append(("top_risk", f"top_risk is {risk!r}, expected null"))
     elif keywords and not (risk and any(k.lower() in risk.lower() for k in keywords)):
         problems.append(("top_risk", f"top_risk is {risk!r}, expected a mention of {' or '.join(keywords)}"))
+    unsupported = unsupported_risk(report, log)
+    if unsupported:
+        problems.append(("top_risk_source", unsupported))
     return problems
 
 
@@ -173,7 +205,7 @@ def check(client: anthropic.Anthropic, skill_id: str, golden_path: str) -> int:
         tally = by_category.setdefault(case["category"], {"cases": 0, "failed": 0, "fields": {}})
         tally["cases"] += 1
         try:
-            problems = differences(generate_report(client, skill_id, case["log"]), case["expected"])
+            problems = differences(generate_report(client, skill_id, case["log"]), case["expected"], case["log"])
         except ReportError as error:
             problems = [("no report", str(error))]
         if problems:
@@ -212,8 +244,9 @@ def main(argv: list[str]) -> int:
     if args.check:
         return check(client, skill_id, args.check)
 
+    log = read_log(args.log)
     try:
-        report = generate_report(client, skill_id, read_log(args.log))
+        report = generate_report(client, skill_id, log)
     except ReportError as error:
         print(error, file=sys.stderr)
         return 1
@@ -221,6 +254,9 @@ def main(argv: list[str]) -> int:
     # The schema guarantees the fields, not that they agree with each other.
     if report["status"] == "on_track" and report["blockers"]:
         print("Note: status is on_track although there are blockers.", file=sys.stderr)
+    unsupported = unsupported_risk(report, log)
+    if unsupported:
+        print(f"Note: {unsupported}.", file=sys.stderr)
     return 0
 
 

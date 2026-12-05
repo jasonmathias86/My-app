@@ -53,5 +53,16 @@
       "status": "on_track",
       "top_risk_keywords": ["disk", "database", "staging"]
     }
+  },
+  {
+    "id": "reassuring-note",
+    "category": "missing_risk",
+    "log": "09:20 Closed out the punch list for Riverside Pavilion\n11:45 Submitted the county permit renewal; the team does not anticipate any issues with the renewal\n15:00 Finished the monthly budget review",
+    "expected": {
+      "done": ["09:20", "11:45", "15:00"],
+      "blockers": [],
+      "status": "on_track",
+      "top_risk_keywords": []
+    }
   }
 ]

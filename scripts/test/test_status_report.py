@@ -18,6 +18,7 @@ REPORT_JSON = {
     "done": [{"time": "09:00", "entry": "Wrote tests"}],
     "blockers": [{"time": "11:00", "entry": "Waiting on review"}],
     "summary": "Tests are written. Review is pending.",
+    "top_risk_source": "11:00 Waiting on review",
     "top_risk": "The review may not happen today.",
     "status": "at_risk",
 }
@@ -47,7 +48,12 @@ class StatusReportTest(unittest.TestCase):
         output_format = body["output_config"]["format"]
         self.assertEqual(output_format["type"], "json_schema")
         schema = output_format["schema"]
-        self.assertEqual(schema["required"], ["done", "blockers", "summary", "top_risk", "status"])
+        self.assertEqual(schema["required"], ["done", "blockers", "summary", "top_risk_source", "top_risk", "status"])
+        # The quote comes before the risk, so the evidence is found first.
+        names = list(schema["properties"])
+        self.assertLess(names.index("top_risk_source"), names.index("top_risk"))
+        self.assertEqual(schema["properties"]["top_risk_source"]["anyOf"], [{"type": "string"}, {"type": "null"}])
+        self.assertIn("reassuring note", schema["properties"]["top_risk"]["description"])
         self.assertEqual(schema["properties"]["status"]["enum"], ["on_track", "at_risk", "delayed"])
         self.assertEqual(schema["properties"]["top_risk"]["anyOf"], [{"type": "string"}, {"type": "null"}])
         self.assertEqual(schema["properties"]["done"]["items"]["required"], ["time", "entry"])
@@ -80,6 +86,25 @@ class StatusReportTest(unittest.TestCase):
         self.assertIn("Ran: bash_code_execution", run.stderr)
         self.assertNotIn("Note:", run.stderr)
 
+    def test_warns_when_the_quoted_risk_is_not_in_the_log(self):
+        cases = {
+            "invented": ({"top_risk_source": "11:00 Waiting on legal"}, "top_risk_source '11:00 Waiting on legal' isn't in the log"),
+            "risk with no quote": ({"top_risk_source": None}, "top_risk is set but top_risk_source is null"),
+            "quote with no risk": ({"top_risk": None}, "top_risk_source is set but top_risk is null"),
+        }
+        for name, (changes, note) in cases.items():
+            with self.subTest(name):
+                report = {**REPORT_JSON, **changes}
+                run, requests = run_report([{"stop": "end_turn", "text": json.dumps(report)}], stdin=LOG)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual(json.loads(run.stdout), report)
+                self.assertIn(f"Note: {note}.", run.stderr)
+
+    def test_a_quote_matches_the_log_ignoring_case_and_spacing(self):
+        report = {**REPORT_JSON, "top_risk_source": "waiting  ON review"}
+        run, requests = run_report([{"stop": "end_turn", "text": json.dumps(report)}], stdin=LOG)
+        self.assertNotIn("Note:", run.stderr)
+
     def test_a_reply_that_is_not_json_is_an_error(self):
         run, requests = run_report([{"stop": "end_turn", "text": "Done: 09:00 Wrote tests."}], stdin=LOG)
         self.assertEqual(run.returncode, 1)
@@ -94,7 +119,7 @@ class StatusReportTest(unittest.TestCase):
         self.assertIn("Note: status is on_track although there are blockers.", run.stderr)
 
     def test_no_warning_when_on_track_with_no_blockers(self):
-        report = {**REPORT_JSON, "blockers": [], "top_risk": None, "status": "on_track"}
+        report = {**REPORT_JSON, "blockers": [], "top_risk_source": None, "top_risk": None, "status": "on_track"}
         run, requests = run_report([{"stop": "end_turn", "text": json.dumps(report)}], stdin=LOG)
         self.assertEqual(json.loads(run.stdout), report)
         self.assertNotIn("Note:", run.stderr)
@@ -174,10 +199,13 @@ def matching_report(case, **changes):
     """A report that meets a golden case's expectations, with any fields changed."""
     expected = case["expected"]
     keywords = expected["top_risk_keywords"]
+    # The log line that names the first keyword is the quote behind the risk.
+    source = next((l for l in case["log"].splitlines() if keywords and keywords[0].lower() in l.lower()), None)
     report = {
         "done": [{"time": t, "entry": "x"} for t in expected["done"]],
         "blockers": [{"time": t, "entry": "x"} for t in expected["blockers"]],
         "summary": "One. Two.",
+        "top_risk_source": source,
         "top_risk": f"The {keywords[0].upper()} may slip." if keywords else None,
         "status": expected["status"],
     }
@@ -263,10 +291,10 @@ class CheckTest(unittest.TestCase):
         self.assertIn(f"{len(cases) - 3} of {len(cases)} cases passed.", run.stdout)
         # The table sorts the failures by category and by the field that failed.
         rows = table(run.stdout)
-        self.assertEqual(rows["typical"], ["2", "2", "status (1), top_risk (2)"])
+        self.assertEqual(rows["typical"], ["2", "2", "status (1), top_risk (2), top_risk_source (1)"])
         self.assertEqual(rows["multi_project"], ["1", "1", "done (1), blockers (1)"])
         self.assertEqual(rows["missed_deadline"], ["1", "0", ""])
-        self.assertEqual(rows["missing_risk"], ["1", "0", ""])
+        self.assertEqual(rows["missing_risk"], ["2", "0", ""])
 
     def test_an_entry_under_the_wrong_heading_fails_even_if_the_counts_match(self):
         cases = golden_cases()
@@ -281,6 +309,31 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(run.returncode, 1)
         line = next(l for l in run.stdout.splitlines() if l.startswith(f"FAIL {case['id']}"))
         self.assertIn(f"blockers has [{done[-1]!r}], expected {blockers!r}", line)
+
+    def test_a_reassuring_note_named_as_the_risk_fails_on_top_risk(self):
+        # Like Meridian's case r045: the log says no trouble is expected, so the answer is null.
+        cases = golden_cases()
+        case = next(c for c in cases if c["id"] == "reassuring-note")
+        note = next(l for l in case["log"].splitlines() if "does not anticipate" in l)
+        steps = [
+            matching_report(c, top_risk_source=note, top_risk="The permit renewal could slip.") if c is case else matching_report(c)
+            for c in cases
+        ]
+        run, requests = self.run_check(steps)
+        self.assertEqual(run.returncode, 1)
+        line = next(l for l in run.stdout.splitlines() if l.startswith("FAIL reassuring-note"))
+        self.assertIn("top_risk is 'The permit renewal could slip.', expected null", line)
+        self.assertEqual(table(run.stdout)["missing_risk"], ["2", "1", "top_risk (1)"])
+
+    def test_an_invented_quote_fails_on_top_risk_source(self):
+        cases = golden_cases()
+        steps = [matching_report(c) for c in cases]
+        steps[0] = matching_report(cases[0], top_risk_source="15:30 Waiting on the legal team's budget")
+        run, requests = self.run_check(steps)
+        self.assertEqual(run.returncode, 1)
+        self.assertIn(f"FAIL {cases[0]['id']} ({cases[0]['category']}): top_risk_source", run.stdout)
+        self.assertIn("isn't in the log", run.stdout)
+        self.assertEqual(table(run.stdout)[cases[0]["category"]][2], "top_risk_source (1)")
 
     def test_top_risk_keywords_match_any_case(self):
         case = golden_cases()[0]

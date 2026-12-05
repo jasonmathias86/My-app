@@ -161,19 +161,25 @@ first and skips hidden files, so keep secrets out of the folder.
 code-execution container on a log you give it (a file, piped in, or a
 sample). The report comes back as JSON (structured output), so it can be
 piped to `jq`: `done` and `blockers` (each entry with its time), a
-two-sentence `summary`, a `top_risk` (or `null`) and a `status` of
-`on_track`, `at_risk` or `delayed`. It warns if the status is `on_track`
-while there are blockers.
+two-sentence `summary`, `top_risk_source` (the log entry that shows the
+risk, quoted before the risk is named), a `top_risk` (or `null`) and a
+`status` of `on_track`, `at_risk` or `delayed`. A reassuring note ("no
+issues expected") isn't a risk. It warns if the status is `on_track` while
+there are blockers, or if the quote isn't in the log.
 
 `--check test/golden.json` runs every case in the golden file and prints
 PASS or FAIL for each: the entries under `done` and `blockers` must match
 by time, `status` must match, and `top_risk` must mention one of the
-expected keywords (or be `null` when none are given). It ends with a
+expected keywords (or be `null` when none are given), with its quote
+found in the log. It ends with a
 table of each category's cases, failures and the fields that failed, so
 you can see where failures cluster. Each case has an
 `id` and a `category`: `typical`, `multi_project`, `missed_deadline`, and
-`missing_risk` (nothing is blocked, but the log still shows a risk). Each
-case is a billed request.
+`missing_risk` (nothing is blocked: either the log still shows a risk, or
+it only has a reassuring note, so the answer is `null`). Each case is a
+billed request; run the check two or more times before trusting a score,
+since the same case can pass one run and fail the next. After changing
+`SKILL.md`, upload it again with `upload_skill.py skill_01...`.
 
 ```sh
 .venv/bin/python upload_skill.py                   # prints skill_01...
