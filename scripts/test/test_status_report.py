@@ -3,6 +3,7 @@
     scripts/.venv/bin/python -m unittest discover -s scripts/test
 """
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,9 +11,17 @@ from pathlib import Path
 from claude_stand_in import run_script
 
 STATUS_REPORT = Path(__file__).resolve().parent.parent / "status_report.py"
+GOLDEN = Path(__file__).resolve().parent / "golden.json"
 SKILL = {"STATUS_REPORT_SKILL_ID": "skill_01test"}
 LOG = "09:00 Wrote tests\n11:00 Waiting on review"
-REPORT = {"stop": "end_turn", "text": "Done: 09:00 Wrote tests."}
+REPORT_JSON = {
+    "done": [{"time": "09:00", "entry": "Wrote tests"}],
+    "blockers": [{"time": "11:00", "entry": "Waiting on review"}],
+    "summary": "Tests are written. Review is pending.",
+    "top_risk": "The review may not happen today.",
+    "status": "at_risk",
+}
+REPORT = {"stop": "end_turn", "text": json.dumps(REPORT_JSON)}
 
 
 def ran(name, command, i=1):
@@ -35,26 +44,60 @@ class StatusReportTest(unittest.TestCase):
         )
         self.assertEqual(body["tools"], [{"type": "code_execution_20260521", "name": "code_execution"}])
         self.assertIn("code-execution-2025-08-25", requests.headers[0]["anthropic-beta"])
+        output_format = body["output_config"]["format"]
+        self.assertEqual(output_format["type"], "json_schema")
+        schema = output_format["schema"]
+        self.assertEqual(schema["required"], ["done", "blockers", "summary", "top_risk", "status"])
+        self.assertEqual(schema["properties"]["status"]["enum"], ["on_track", "at_risk", "delayed"])
+        self.assertEqual(schema["properties"]["top_risk"]["anyOf"], [{"type": "string"}, {"type": "null"}])
+        self.assertEqual(schema["properties"]["done"]["items"]["required"], ["time", "entry"])
+        # Structured outputs need additionalProperties: false on every object.
+        self.assertIs(schema["additionalProperties"], False)
+        self.assertIs(schema["properties"]["blockers"]["items"]["additionalProperties"], False)
         self.assertEqual(
             body["messages"],
             [{"role": "user", "content": f"Generate the daily status report from this activity log:\n\n{LOG}"}],
         )
 
-    def test_prints_only_the_report_on_stdout(self):
+    def test_prints_only_the_report_as_json_on_stdout(self):
+        report = json.dumps(REPORT_JSON)
         steps = [
             {
                 "stop": "end_turn",
                 "content": [
+                    {"type": "text", "text": "Reading the skill first."},
                     ran("bash_code_execution", "cat /skills/status-report-skill/SKILL.md"),
-                    {"type": "text", "text": "**Done**\n- 09:00 Wrote tests\n"},
-                    {"type": "text", "text": "**Blockers**\n- 11:00 Waiting on review"},
+                    # The JSON can arrive in more than one text block.
+                    {"type": "text", "text": report[:40]},
+                    {"type": "text", "text": report[40:]},
                 ],
             }
         ]
         run, requests = run_report(steps, stdin=LOG)
         self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertEqual(run.stdout, "**Done**\n- 09:00 Wrote tests\n**Blockers**\n- 11:00 Waiting on review\n")
+        # Only the report, pretty-printed: the note before the tool call isn't part of it.
+        self.assertEqual(run.stdout, json.dumps(REPORT_JSON, indent=2) + "\n")
         self.assertIn("Ran: bash_code_execution", run.stderr)
+        self.assertNotIn("Note:", run.stderr)
+
+    def test_a_reply_that_is_not_json_is_an_error(self):
+        run, requests = run_report([{"stop": "end_turn", "text": "Done: 09:00 Wrote tests."}], stdin=LOG)
+        self.assertEqual(run.returncode, 1)
+        self.assertIn("The report wasn't valid JSON.", run.stderr)
+        self.assertEqual(run.stdout, "")
+
+    def test_warns_when_on_track_disagrees_with_the_blockers(self):
+        report = {**REPORT_JSON, "status": "on_track"}
+        run, requests = run_report([{"stop": "end_turn", "text": json.dumps(report)}], stdin=LOG)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(json.loads(run.stdout), report)
+        self.assertIn("Note: status is on_track although there are blockers.", run.stderr)
+
+    def test_no_warning_when_on_track_with_no_blockers(self):
+        report = {**REPORT_JSON, "blockers": [], "top_risk": None, "status": "on_track"}
+        run, requests = run_report([{"stop": "end_turn", "text": json.dumps(report)}], stdin=LOG)
+        self.assertEqual(json.loads(run.stdout), report)
+        self.assertNotIn("Note:", run.stderr)
 
     def test_reads_the_log_from_a_file(self):
         with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as log:
@@ -76,7 +119,7 @@ class StatusReportTest(unittest.TestCase):
 
     def test_continues_after_pause_turn_in_the_same_container(self):
         first = [ran("bash_code_execution", "ls /skills", 1), {"type": "text", "text": "Reading the skill. "}]
-        second = [{"type": "text", "text": "Done: 09:00 Wrote tests."}]
+        second = [{"type": "text", "text": json.dumps(REPORT_JSON)}]
         steps = [
             {"stop": "pause_turn", "content": first, "container": "container_01"},
             {"stop": "end_turn", "content": second, "container": "container_01"},
@@ -90,8 +133,8 @@ class StatusReportTest(unittest.TestCase):
         self.assertEqual(resent["messages"][1]["content"], first)
         self.assertEqual(resent["container"]["id"], "container_01")
         self.assertEqual(resent["container"]["skills"][0]["skill_id"], "skill_01test")
-        # Text from before and after the pause.
-        self.assertEqual(run.stdout, "Reading the skill. Done: 09:00 Wrote tests.\n")
+        # The report from after the pause, without the note from before it.
+        self.assertEqual(json.loads(run.stdout), REPORT_JSON)
 
     def test_a_second_pause_resends_the_whole_turn_so_far(self):
         a = [ran("bash_code_execution", "ls", 1)]
@@ -99,7 +142,7 @@ class StatusReportTest(unittest.TestCase):
         steps = [
             {"stop": "pause_turn", "content": a},
             {"stop": "pause_turn", "content": b},
-            {"stop": "end_turn", "content": [{"type": "text", "text": "Report"}]},
+            REPORT,
         ]
         run, requests = run_report(steps, stdin=LOG)
         self.assertEqual(run.returncode, 0, run.stderr)
@@ -120,6 +163,127 @@ class StatusReportTest(unittest.TestCase):
                 self.assertIn(f"Stopped early: {stop}", run.stderr)
                 self.assertNotIn("Partial", run.stdout)
                 self.assertEqual(len(requests), 1)
+
+
+
+def golden_cases():
+    return json.loads(GOLDEN.read_text(encoding="utf-8"))
+
+
+def matching_report(case, **changes):
+    """A report that meets a golden case's expectations, with any fields changed."""
+    expected = case["expected"]
+    keywords = expected["top_risk_keywords"]
+    report = {
+        "done": [{"time": t, "entry": "x"} for t in expected["done"]],
+        "blockers": [{"time": t, "entry": "x"} for t in expected["blockers"]],
+        "summary": "One. Two.",
+        "top_risk": f"The {keywords[0].upper()} may slip." if keywords else None,
+        "status": expected["status"],
+    }
+    return {"stop": "end_turn", "text": json.dumps({**report, **changes})}
+
+
+class GoldenFileTest(unittest.TestCase):
+    """golden.json itself: a broken case would make --check pass or fail for the wrong reason."""
+
+    def test_every_case_is_well_formed(self):
+        cases = golden_cases()
+        self.assertEqual(len({case["id"] for case in cases}), len(cases), "ids must be unique")
+        for case in cases:
+            with self.subTest(case=case["id"]):
+                self.assertEqual(set(case), {"id", "category", "log", "expected"})
+                expected = case["expected"]
+                self.assertEqual(set(expected), {"done", "blockers", "status", "top_risk_keywords"})
+                self.assertIn(expected["status"], ["on_track", "at_risk", "delayed"])
+                # Every log entry is expected under exactly one of done and blockers.
+                times = [line.split(" ", 1)[0] for line in case["log"].splitlines()]
+                self.assertEqual(sorted(expected["done"] + expected["blockers"]), sorted(times))
+                # On track exactly when nothing is blocked, and a blocker is always a risk.
+                # A risk with no blocker is allowed: that's what missing_risk cases test.
+                self.assertEqual(expected["status"] == "on_track", not expected["blockers"])
+                if expected["blockers"]:
+                    self.assertTrue(expected["top_risk_keywords"])
+
+    def test_covers_the_categories(self):
+        categories = {case["category"] for case in golden_cases()}
+        self.assertTrue({"typical", "multi_project", "missed_deadline", "missing_risk"} <= categories, categories)
+        statuses = {case["expected"]["status"] for case in golden_cases()}
+        self.assertEqual(statuses, {"on_track", "at_risk", "delayed"})
+
+
+class CheckTest(unittest.TestCase):
+    def run_check(self, steps):
+        return run_script(STATUS_REPORT, steps, args=["--check", str(GOLDEN)], env=SKILL)
+
+    def test_all_cases_pass_when_every_report_matches(self):
+        cases = golden_cases()
+        run, requests = self.run_check([matching_report(case) for case in cases])
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        # One request per case, each with that case's log.
+        self.assertEqual(len(requests), len(cases))
+        for body, case in zip(requests, cases):
+            self.assertTrue(body["messages"][0]["content"].endswith("\n\n" + case["log"]))
+        for case in cases:
+            self.assertIn(f"PASS {case['id']} ({case['category']})", run.stdout)
+        self.assertIn(f"{len(cases)} of {len(cases)} cases passed.", run.stdout)
+
+    def test_a_mismatch_fails_that_case_and_says_why(self):
+        cases = golden_cases()
+        first, second, third = cases[0], cases[1], cases[2]
+        steps = [matching_report(case) for case in cases]
+        steps[0] = matching_report(first, status="delayed", top_risk="Nothing relevant")
+        steps[1] = matching_report(second, top_risk="Something is wrong")
+        steps[2] = matching_report(third, blockers=[], done=[{"time": "08:45", "entry": "x"}])
+        run, requests = self.run_check(steps)
+        self.assertEqual(run.returncode, 1)
+        line = next(l for l in run.stdout.splitlines() if l.startswith(f"FAIL {first['id']}"))
+        self.assertIn(f"status is delayed, expected {first['expected']['status']}", line)
+        self.assertIn("top_risk is 'Nothing relevant', expected a mention of", line)
+        self.assertIn(f"FAIL {second['id']} ({second['category']}): top_risk is 'Something is wrong', expected null", run.stdout)
+        line = next(l for l in run.stdout.splitlines() if l.startswith(f"FAIL {third['id']}"))
+        self.assertIn("done has ['08:45'], expected", line)
+        self.assertIn("blockers has nothing, expected", line)
+        self.assertIn(f"{len(cases) - 3} of {len(cases)} cases passed.", run.stdout)
+
+    def test_an_entry_under_the_wrong_heading_fails_even_if_the_counts_match(self):
+        cases = golden_cases()
+        case = cases[0]
+        done, blockers = case["expected"]["done"], case["expected"]["blockers"]
+        # Swap one done entry with the blocker: same number of each, wrong entries.
+        swapped_done = [{"time": t, "entry": "x"} for t in done[:-1] + blockers[:1]]
+        swapped_blockers = [{"time": done[-1], "entry": "x"}]
+        steps = [matching_report(c) for c in cases]
+        steps[0] = matching_report(case, done=swapped_done, blockers=swapped_blockers)
+        run, requests = self.run_check(steps)
+        self.assertEqual(run.returncode, 1)
+        line = next(l for l in run.stdout.splitlines() if l.startswith(f"FAIL {case['id']}"))
+        self.assertIn(f"blockers has [{done[-1]!r}], expected {blockers!r}", line)
+
+    def test_top_risk_keywords_match_any_case(self):
+        case = golden_cases()[0]
+        keyword = case["expected"]["top_risk_keywords"][-1]
+        steps = [matching_report(c) for c in golden_cases()]
+        steps[0] = matching_report(case, top_risk=f"waiting on {keyword.lower()} sign-off")
+        run, requests = self.run_check(steps)
+        self.assertIn(f"PASS {case['id']}", run.stdout)
+
+    def test_a_risk_with_no_blockers_must_still_be_named(self):
+        cases = golden_cases()
+        case = next(c for c in cases if c["category"] == "missing_risk")
+        steps = [matching_report(c, top_risk=None) if c is case else matching_report(c) for c in cases]
+        run, requests = self.run_check(steps)
+        self.assertEqual(run.returncode, 1)
+        self.assertIn(f"FAIL {case['id']} (missing_risk): top_risk is None, expected a mention of", run.stdout)
+
+    def test_a_case_that_stops_early_fails_and_the_rest_still_run(self):
+        cases = golden_cases()
+        steps = [{"stop": "refusal", "text": "No"}] + [matching_report(case) for case in cases[1:]]
+        run, requests = self.run_check(steps)
+        self.assertEqual(run.returncode, 1)
+        self.assertIn(f"FAIL {cases[0]['id']} ({cases[0]['category']}): Stopped early: refusal", run.stdout)
+        self.assertEqual(len(requests), len(cases))
+        self.assertIn(f"{len(cases) - 1} of {len(cases)} cases passed.", run.stdout)
 
 
 if __name__ == "__main__":

@@ -159,16 +159,29 @@ version instead of a second skill. It checks `SKILL.md`'s frontmatter
 first and skips hidden files, so keep secrets out of the folder.
 `status_report.py` then has Claude (Claude Opus 5.5) run the skill in a
 code-execution container on a log you give it (a file, piped in, or a
-sample), and prints the report:
+sample). The report comes back as JSON (structured output), so it can be
+piped to `jq`: `done` and `blockers` (each entry with its time), a
+two-sentence `summary`, a `top_risk` (or `null`) and a `status` of
+`on_track`, `at_risk` or `delayed`. It warns if the status is `on_track`
+while there are blockers.
+
+`--check test/golden.json` runs every case in the golden file and prints
+PASS or FAIL for each: the entries under `done` and `blockers` must match
+by time, `status` must match, and `top_risk` must mention one of the
+expected keywords (or be `null` when none are given). Each case has an
+`id` and a `category`: `typical`, `multi_project`, `missed_deadline`, and
+`missing_risk` (nothing is blocked, but the log still shows a risk). Each
+case is a billed request.
 
 ```sh
 .venv/bin/python upload_skill.py                   # prints skill_01...
 STATUS_REPORT_SKILL_ID=skill_01... .venv/bin/python status_report.py log.txt
+STATUS_REPORT_SKILL_ID=skill_01... .venv/bin/python status_report.py --check test/golden.json
 .venv/bin/python upload_skill.py skill_01...       # after editing SKILL.md
 ```
 
-The id can also go in `.env.local` as `STATUS_REPORT_SKILL_ID=...`. Uploads
-and reports are billed requests; the tests use a stand-in API.
+The id can also go in `.env.local` as `STATUS_REPORT_SKILL_ID=...`. Uploads,
+reports and checks are billed requests; the tests use a stand-in API.
 
 To keep a key in a file instead of using `ant auth login`, put
 `ANTHROPIC_API_KEY=...` in `scripts/.env.local` (git ignores `.env` files);
